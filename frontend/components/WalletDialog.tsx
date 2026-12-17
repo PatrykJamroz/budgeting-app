@@ -23,6 +23,10 @@ import {
 
 const CURRENCIES: Currency[] = ["usd", "eur", "gbp", "pln"];
 
+// Money math in whole cents, so 0.1 + 0.2 style float errors never show up.
+const toCents = (value: string | number) => Math.round(Number(value) * 100);
+const fromCents = (cents: number) => (cents / 100).toFixed(2);
+
 interface WalletDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -35,6 +39,9 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
     const isEdit = !!wallet;
     const [name, setName] = useState("");
     const [initialValue, setInitialValue] = useState("0");
+    // Edit mode only: the balance the wallet should show. Changing it moves
+    // the initial value by the same amount ("balancing"), and the reverse.
+    const [currentBalance, setCurrentBalance] = useState("0");
     const [currency, setCurrency] = useState<Currency>("usd");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -46,7 +53,8 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
         }
         if (wallet) {
             setName(wallet.name);
-            setInitialValue(String(wallet.initial_value));
+            setInitialValue(fromCents(toCents(wallet.initial_value)));
+            setCurrentBalance(fromCents(toCents(wallet.balance)));
             setCurrency(wallet.currency);
         } else {
             setName("");
@@ -55,13 +63,30 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
         }
     }, [open, wallet]);
 
+    // Sum of the wallet's transactions: balance minus initial value.
+    const transactionsCents = wallet ? toCents(wallet.balance) - toCents(wallet.initial_value) : 0;
+
+    function handleInitialChange(value: string) {
+        setInitialValue(value);
+        if (value.trim() !== "" && !isNaN(Number(value))) {
+            setCurrentBalance(fromCents(toCents(value) + transactionsCents));
+        }
+    }
+
+    function handleBalanceChange(value: string) {
+        setCurrentBalance(value);
+        if (value.trim() !== "" && !isNaN(Number(value))) {
+            setInitialValue(fromCents(toCents(value) - transactionsCents));
+        }
+    }
+
     async function handleSave() {
         if (!name.trim()) {
             setError("Wallet name is required.");
             return;
         }
-        const iv = parseFloat(initialValue);
-        if (isNaN(iv)) {
+        const iv = toCents(initialValue) / 100;
+        if (initialValue.trim() === "" || isNaN(iv)) {
             setError("Initial value must be a number.");
             return;
         }
@@ -129,16 +154,39 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
                         )}
                     </div>
 
+                    {isEdit && (
+                        <div className="grid gap-1">
+                            <Label htmlFor="wallet-balance">Current balance</Label>
+                            <Input
+                                id="wallet-balance"
+                                type="number"
+                                step="0.01"
+                                value={currentBalance}
+                                onChange={(e) => handleBalanceChange(e.target.value)}
+                                placeholder="0.00"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                To balance the wallet, type the balance your bank shows. The initial value
+                                changes to match. Your transactions stay as they are.
+                            </p>
+                        </div>
+                    )}
+
                     <div className="grid gap-1">
-                        <Label htmlFor="wallet-initial">Initial Value</Label>
+                        <Label htmlFor="wallet-initial">Initial value</Label>
                         <Input
                             id="wallet-initial"
                             type="number"
                             step="0.01"
                             value={initialValue}
-                            onChange={(e) => setInitialValue(e.target.value)}
+                            onChange={(e) => handleInitialChange(e.target.value)}
                             placeholder="0.00"
                         />
+                        <p className="text-xs text-muted-foreground">
+                            {isEdit
+                                ? "The balance before the first transaction."
+                                : "The balance the wallet starts with."}
+                        </p>
                     </div>
 
                     {error && <p className="text-sm text-red-500">{error}</p>}
