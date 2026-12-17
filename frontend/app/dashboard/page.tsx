@@ -8,7 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { useAuthContext } from "@/contexts/AuthProvider";
-import { Wallet as WalletIcon, Plus, Trash2 } from "lucide-react";
+import { Wallet as WalletIcon, Plus, Trash2, AlertCircle, RefreshCw } from "lucide-react";
+import axios from "axios";
 import { UserMenu } from "@/components/UserMenu";
 import { MetricsSummaryCards } from "@/components/MetricsSummaryCards";
 import { CategoryBreakdown } from "@/components/CategoryBreakdown";
@@ -26,7 +27,27 @@ export default function DashboardPage() {
     const [baseCurrency, setBaseCurrency] = useState<Currency>("usd");
     const [walletDialogOpen, setWalletDialogOpen] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<Wallet | null>(null);
+    // Why loading failed, so the page never shows "No wallets" for a server
+    // it could not reach.
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [dashboardError, setDashboardError] = useState(false);
     const router = useRouter();
+
+    function describeLoadError(error: unknown): string {
+        if (axios.isAxiosError(error)) {
+            if (!error.response) {
+                return "Cannot reach the server. Check that the home PC is on and on the network.";
+            }
+            const status = error.response.status;
+            if (status >= 500) {
+                // Through the /api forwarding, a stopped backend also shows
+                // up as a 5xx from Next.js, so name both causes.
+                return `The backend is not running or failed (HTTP ${status}). Check the budgeting-backend service on the home PC.`;
+            }
+            return `The server answered with an error (HTTP ${status}).`;
+        }
+        return "Something went wrong while loading your data.";
+    }
 
     async function fetchDashboard(currency: Currency) {
         try {
@@ -34,13 +55,16 @@ export default function DashboardPage() {
                 params: { base_currency: currency },
             });
             setDashboard(response.data);
+            setDashboardError(false);
         } catch (error) {
             console.error("Failed to fetch dashboard:", error);
+            setDashboardError(true);
         }
     }
 
     async function loadAll() {
         setIsLoading(true);
+        setLoadError(null);
         try {
             const [walletsRes, profile] = await Promise.all([
                 axiosInstance.get<Wallet[]>("wallets/"),
@@ -52,6 +76,7 @@ export default function DashboardPage() {
             await fetchDashboard(currency);
         } catch (error) {
             console.error("Failed to load dashboard:", error);
+            setLoadError(describeLoadError(error));
         } finally {
             setIsLoading(false);
         }
@@ -87,6 +112,35 @@ export default function DashboardPage() {
                 </header>
 
                 <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+                    {loadError && !isLoading ? (
+                        <Card>
+                            <CardContent className="py-12">
+                                <div className="text-center">
+                                    <AlertCircle className="mx-auto h-12 w-12 text-red-400" />
+                                    <h3 className="mt-2 text-sm font-medium text-gray-900">
+                                        Could not load your data
+                                    </h3>
+                                    <p className="mt-1 text-sm text-gray-500">{loadError}</p>
+                                    <div className="mt-6">
+                                        <Button onClick={loadAll}>
+                                            <RefreshCw className="mr-2 h-4 w-4" />
+                                            Try again
+                                        </Button>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    ) : (
+                    <>
+                    {dashboardError && !isLoading && (
+                        <div className="flex items-center gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-700">
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            The summary could not be loaded. Your wallets are below.
+                            <Button variant="link" className="h-auto p-0 text-amber-800" onClick={loadAll}>
+                                Try again
+                            </Button>
+                        </div>
+                    )}
                     {dashboard ? (
                         <>
                             <MetricsSummaryCards
@@ -182,6 +236,8 @@ export default function DashboardPage() {
                             </div>
                         )}
                     </div>
+                    </>
+                    )}
                 </main>
             </div>
             <WalletDialog

@@ -104,17 +104,15 @@ The SQLite database lives outside the repo, at the path in `DATABASE_URL`
 > login no longer exists — run `python manage.py createsuperuser` again**
 > before logging in.
 
-### Automated daily backup (macOS)
+### Automated backups (home PC, copied to the Mac)
 
-```bash
-./scripts/install-backup-agent.sh
-```
+The live database is on the home PC, so backups start there:
 
-Installs `scripts/com.pj.budgeting-backup.plist` as a `launchd` user agent
-that runs `manage.py backup_db` every day at 09:00, using the repo's venv.
-Not installed automatically — run the script yourself when ready. Uninstall
-with `launchctl unload ~/Library/LaunchAgents/com.pj.budgeting-backup.plist
-&& rm ~/Library/LaunchAgents/com.pj.budgeting-backup.plist`.
+1. On the PC, cron runs `manage.py backup_db` every night at 03:15 (UTC). The log is `~/.budgeting-app/logs/backup.log`. To look at the job: `ssh 192.168.1.106 crontab -l`.
+2. On the Mac, the launchd agent `com.pj.budgeting-pull-backups` runs `scripts/pull-pc-backups.sh` every morning at 09:00, or at wake if the Mac slept. It copies new backups to `~/.budgeting-app/pc-backups/` and keeps 90 days there. The PC keeps 30.
+3. The script checks the newest copy with `PRAGMA integrity_check`. It shows a macOS notification if the PC is unreachable, if the newest backup is older than 2 days, or if the check fails. The log is `~/.budgeting-app/pc-backups/pull.log`.
+
+To install or reinstall the Mac agent, run `./scripts/install-pull-backups-agent.sh`. To run it now: `launchctl kickstart gui/$(id -u)/com.pj.budgeting-pull-backups`.
 
 ### Manual backup
 
@@ -124,7 +122,8 @@ python manage.py backup_db
 ```
 
 Uses SQLite's online backup API (`sqlite3.Connection.backup`), so it's safe
-to run while the server is up — no torn/corrupt snapshots. Writes to
+to run while the server is up — no torn/corrupt snapshots. Each copy is
+checked with `PRAGMA integrity_check` and made owner-only (mode 600). Writes to
 `~/.budgeting-app/backups/db-YYYYMMDD-HHMMSS.sqlite3`, then prunes backups
 older than 30 days (always keeping at least the 5 most recent, regardless of
 age). Fails with a clear error if `DATABASE_URL` points at a non-SQLite
@@ -146,18 +145,32 @@ format (restore always goes through the `.sqlite3` backup file below).
 
 ### Restore
 
-Stop the backend, then copy a backup file over the live database (path from
-`DATABASE_URL`):
+On the PC, stop the backend, copy a backup over the live database, then start the backend:
 
 ```bash
-cp ~/.budgeting-app/backups/db-20260415-090000.sqlite3 ~/.budgeting-app/db.sqlite3
+ssh 192.168.1.106
+systemctl --user stop budgeting-backend
+cp ~/.budgeting-app/db.sqlite3 ~/.budgeting-app/db.sqlite3.before-restore
+cp ~/.budgeting-app/backups/db-YYYYMMDD-HHMMSS.sqlite3 ~/.budgeting-app/db.sqlite3
+systemctl --user start budgeting-backend
 ```
 
-Restart the backend. Alternatively, for a JSON fixture produced by
-`manage.py dumpdata`, `loaddata` now works end-to-end (the `raw=True` guard
-added to the category/profile signals stops them from firing during
-`loaddata`'s deserialization, which previously caused duplicate-category
-errors on restore).
+If the PC disk is lost, copy a file from the Mac's `~/.budgeting-app/pc-backups/` to the PC first:
+
+```bash
+scp ~/.budgeting-app/pc-backups/db-YYYYMMDD-HHMMSS.sqlite3 192.168.1.106:.budgeting-app/db.sqlite3
+```
+
+Before you trust a backup, you can open it with the app's code in a scratch location. If `migrate --check` passes and the counts look right, the backup is usable:
+
+```bash
+cd backend && source venv/bin/activate
+cp ~/.budgeting-app/pc-backups/db-YYYYMMDD-HHMMSS.sqlite3 /tmp/restore-test.sqlite3
+DATABASE_URL=sqlite:////tmp/restore-test.sqlite3 python manage.py migrate --check
+DATABASE_URL=sqlite:////tmp/restore-test.sqlite3 python manage.py shell -c "from wallets.models import Transaction; print(Transaction.objects.count())"
+```
+
+A JSON fixture produced by `manage.py dumpdata` also restores with `loaddata`. The `raw=True` guard on the category and profile signals stops duplicate categories during the load.
 
 ## Appendix — HTTPS (optional, not required for MVP)
 

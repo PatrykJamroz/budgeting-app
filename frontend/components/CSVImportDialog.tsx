@@ -161,6 +161,7 @@ export function CSVImportDialog({
   const [aiFetched, setAiFetched] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiQuotaExceeded, setAiQuotaExceeded] = useState(false);
+  const [aiUnavailable, setAiUnavailable] = useState(false);
 
   // Load the user's categories once when the dialog opens (for override dropdowns).
   useEffect(() => {
@@ -194,6 +195,7 @@ export function CSVImportDialog({
     setAiFetched(false);
     setAiLoading(false);
     setAiQuotaExceeded(false);
+    setAiUnavailable(false);
   }
 
   function handleClose() {
@@ -403,6 +405,7 @@ export function CSVImportDialog({
       setAiOverrides(seeded);
       setKeywords(seededKw);
       setAiQuotaExceeded(res.data.quota_exceeded);
+      setAiUnavailable(res.data.ai_unavailable);
       if (res.data.usage_warning) {
         toast.warning(`AI usage at ${res.data.usage_warning.percent_used}%`);
       }
@@ -1005,6 +1008,14 @@ export function CSVImportDialog({
                 <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
                   <Loader2 className="h-5 w-5 animate-spin" />
                   Analyzing transactions…
+                </div>
+              )}
+
+              {aiEnabled && !aiLoading && aiUnavailable && (
+                <div className="flex items-center gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-700">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  The AI service is unavailable right now. Learned rules were still applied. Pick
+                  categories for the other rows below, or continue and they import uncategorized.
                 </div>
               )}
 

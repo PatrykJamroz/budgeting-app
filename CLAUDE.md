@@ -140,7 +140,7 @@ The SQLite DB lives outside the repo at `~/.budgeting-app/db.sqlite3`, set via `
 - `python manage.py backup_db` — sqlite3 online-backup copy to `~/.budgeting-app/backups/`, prunes anything older than 30 days (keeps at least 5)
 - `python manage.py export_all` — human-readable per-entity CSV dump to `~/.budgeting-app/exports/`
 
-A launchd agent (`scripts/`, installed via `scripts/install-backup-agent.sh`) runs `backup_db` daily. Full self-host setup/restore steps: see `RUNBOOK.md`.
+On the home PC, cron runs `backup_db` nightly. A launchd agent on the Mac (`scripts/pull-pc-backups.sh`, installed via `scripts/install-pull-backups-agent.sh`) copies the backups to `~/.budgeting-app/pc-backups/` every morning, checks the newest one and notifies on failure. Full self-host setup/restore steps: see `RUNBOOK.md`.
 
 ## Currencies
 

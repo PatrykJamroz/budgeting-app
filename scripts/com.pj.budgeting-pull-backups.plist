@@ -3,15 +3,12 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.pj.budgeting-backup</string>
+    <string>com.pj.budgeting-pull-backups</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/pj/dev/budgeting-app/backend/venv/bin/python</string>
-        <string>/Users/pj/dev/budgeting-app/backend/manage.py</string>
-        <string>backup_db</string>
+        <string>/Users/pj/dev/budgeting-app/scripts/pull-pc-backups.sh</string>
     </array>
-    <key>WorkingDirectory</key>
-    <string>/Users/pj/dev/budgeting-app/backend</string>
+    <!-- Every morning at 09:00. If the Mac sleeps then, launchd runs it at wake. -->
     <key>StartCalendarInterval</key>
     <dict>
         <key>Hour</key>
@@ -20,9 +17,9 @@
         <integer>0</integer>
     </dict>
     <key>StandardOutPath</key>
-    <string>/Users/pj/.budgeting-app/backups/launchd.log</string>
+    <string>/Users/pj/.budgeting-app/pc-backups/pull.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/pj/.budgeting-app/backups/launchd.error.log</string>
+    <string>/Users/pj/.budgeting-app/pc-backups/pull.log</string>
     <key>RunAtLoad</key>
     <false/>
 </dict>

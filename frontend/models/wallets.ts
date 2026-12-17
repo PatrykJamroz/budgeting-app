@@ -174,6 +174,7 @@ export interface ImportCategorizeResponse {
     suggestions: ImportCategorySuggestion[];
     usage_warning: { percent_used: number; threshold: number } | null;
     quota_exceeded: boolean;
+    ai_unavailable: boolean;  // a model call failed; learned rules still applied
 }
 
 // Dashboard / metrics types — numeric fields are strings because DRF

@@ -28,7 +28,7 @@ from .serializers import (
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from .services import apply_rule, learning_context, GenericCSVImportService, DashboardService, get_rate, SavingsGoalService, suggest_keyword
-from .ai import ai_service, categorize_signatures
+from .ai import QuotaExceededError, ai_service, categorize_signatures
 import json
 
 logger = logging.getLogger(__name__)
@@ -804,7 +804,7 @@ class CSVCategorizeView(APIView):
             else:
                 to_llm.append((u["key"], u["signature"]))
 
-        mapping, warning, quota_exceeded = categorize_signatures(
+        mapping, warning, quota_exceeded, ai_unavailable = categorize_signatures(
             request.user, to_llm, names, context=learning_context(request.user)
         )
         for key, name in mapping.items():
@@ -836,6 +836,7 @@ class CSVCategorizeView(APIView):
             "suggestions": suggestions,
             "usage_warning": warning,
             "quota_exceeded": quota_exceeded,
+            "ai_unavailable": ai_unavailable,
         })
 
 
@@ -1477,7 +1478,17 @@ class CategorizeView(APIView):
             {"role": "user", "content": note},
         ]
         # QuotaExceededError -> HTTP 429 via the global handler from B3a.
-        response, warning = ai_service.complete(request.user, "auto_categorize", messages)
+        # Any other provider failure (credentials, network, outage) -> 503.
+        try:
+            response, warning = ai_service.complete(request.user, "auto_categorize", messages)
+        except QuotaExceededError:
+            raise
+        except Exception:
+            logger.exception("AI category suggestion failed")
+            return Response(
+                {"detail": "The AI service is unavailable right now.", "code": "ai_unavailable"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
         guess = (response.content or "").strip().strip('".')
         match = next((c for c in categories if c.name.lower() == guess.lower()), None)

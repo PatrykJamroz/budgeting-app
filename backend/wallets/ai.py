@@ -252,17 +252,22 @@ def categorize_signatures(user, items, category_names, feature="auto_categorize"
             habits instead of a stranger's guess.
 
     Returns:
-        (mapping, warning, quota_exceeded)
+        (mapping, warning, quota_exceeded, unavailable)
         mapping: {key: canonical_category_name} — only keys the model mapped to a
                  real existing category are present (Uncategorized/invalid omitted).
         warning: last usage_warning dict from ai_service, or None.
         quota_exceeded: True if the monthly quota ran out mid-batch (partial result).
+        unavailable: True if a model call failed (no credentials, network,
+                 provider outage). Batches done before the failure are kept;
+                 the rest stay uncategorized. The error is logged, not raised,
+                 so the import review step still works without AI.
     """
     batch_size = batch_size or settings.AI_IMPORT_BATCH_SIZE
     valid = {n.lower(): n for n in category_names}
     result: dict[str, str] = {}
     warning = None
     quota_exceeded = False
+    unavailable = False
 
     for start in range(0, len(items), batch_size):
         batch = items[start:start + batch_size]
@@ -291,6 +296,10 @@ def categorize_signatures(user, items, category_names, feature="auto_categorize"
         except QuotaExceededError:
             quota_exceeded = True
             break
+        except Exception:
+            logger.exception("AI categorization failed; leaving the remaining rows uncategorized")
+            unavailable = True
+            break
 
         for idx_str, name in _parse_json_map(response.content).items():
             try:
@@ -302,4 +311,4 @@ def categorize_signatures(user, items, category_names, feature="auto_categorize"
                 if canonical:
                     result[batch[idx][0]] = canonical
 
-    return result, warning, quota_exceeded
+    return result, warning, quota_exceeded, unavailable

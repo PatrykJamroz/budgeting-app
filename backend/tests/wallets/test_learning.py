@@ -380,3 +380,47 @@ class TestRuleEdits(Base):
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(res.data["keyword"], "zakupy")
         self.assertEqual(res.data["match_on"], "source_category")
+
+
+@override_settings(
+    AI_DEFAULT_PROVIDER="openai",
+    AI_DEFAULT_MONTHLY_TOKENS=1_000_000,
+    AI_MODELS={"auto_categorize": "gpt-4o-mini"},
+    OPENAI_API_KEY="test-key",
+)
+class TestAIUnavailable(Base):
+    """A failing AI provider must not break the import review or the note suggestion."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = auth_client(self.user)
+
+    def failing_provider(self):
+        provider = MagicMock()
+        provider.complete.side_effect = RuntimeError("connection refused")
+        return provider
+
+    def test_review_step_reports_unavailable_and_keeps_rule_matches(self):
+        ImportCategoryRule.objects.create(
+            user=self.user, keyword="zakupy", match_on="source_category", category=self.groc
+        )
+        with patch("wallets.ai.get_provider", return_value=self.failing_provider()), \
+                self.assertLogs("wallets.ai", level="ERROR"):
+            res = self.client.post(f"/api/wallets/{self.wallet.id}/import/categorize/", {
+                "file": upload(HISTORY_CSV),
+                "column_mapping": json.dumps(HISTORY_MAPPING),
+                "amount_config": '{"mode": "signed"}',
+                "filters": "[]",
+            }, format="multipart")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(res.data["ai_unavailable"])
+        by_sig = {s["signature"]: s for s in res.data["suggestions"]}
+        self.assertEqual(by_sig["Zakupy"]["source"], "rule")
+        self.assertIsNone(by_sig["Transport"]["category_id"])
+
+    def test_note_suggestion_returns_503(self):
+        with patch("wallets.ai.get_provider", return_value=self.failing_provider()), \
+                self.assertLogs("wallets.views", level="ERROR"):
+            res = self.client.post("/api/wallets/categorize/", {"note": "biedronka"}, format="json")
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(res.data["code"], "ai_unavailable")

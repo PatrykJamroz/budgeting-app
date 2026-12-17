@@ -29,7 +29,7 @@ class TestCategorizeSignatures(TestCase):
         reply = '{"0": "Groceries", "1": "Nonsense", "2": "Uncategorized"}'
         items = [("k0", "BIEDRONKA"), ("k1", "MYSTERY"), ("k2", "ATM WITHDRAWAL")]
         with patch("wallets.ai.get_provider", return_value=mock_provider(reply)):
-            mapping, warning, quota = categorize_signatures(self.user, items, self.names)
+            mapping, warning, quota, _ = categorize_signatures(self.user, items, self.names)
         self.assertEqual(mapping, {"k0": "Groceries"})  # invalid + Uncategorized excluded
         self.assertFalse(quota)
 
@@ -49,19 +49,19 @@ class TestCategorizeSignatures(TestCase):
             QuotaExceededError("over"),
         ]
         with patch("wallets.ai.get_provider", return_value=provider):
-            mapping, warning, quota = categorize_signatures(self.user, items, self.names)
+            mapping, warning, quota, _ = categorize_signatures(self.user, items, self.names)
         self.assertTrue(quota)
         self.assertIn("k0", mapping)
 
     def test_malformed_json_is_safe(self):
         with patch("wallets.ai.get_provider", return_value=mock_provider("sorry, no JSON here")):
-            mapping, _, _ = categorize_signatures(self.user, [("k0", "x")], self.names)
+            mapping, _, _, _ = categorize_signatures(self.user, [("k0", "x")], self.names)
         self.assertEqual(mapping, {})
 
     def test_empty_items_makes_no_calls(self):
         provider = mock_provider("{}")
         with patch("wallets.ai.get_provider", return_value=provider):
-            mapping, warning, quota = categorize_signatures(self.user, [], self.names)
+            mapping, warning, quota, _ = categorize_signatures(self.user, [], self.names)
         self.assertEqual(mapping, {})
         self.assertFalse(quota)
         self.assertEqual(provider.complete.call_count, 0)
