@@ -31,6 +31,7 @@ import { IconPicker, DynamicIcon } from "@/components/IconPicker";
 import { ColorPicker } from "@/components/ColorPicker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RecurringSettingsSection } from "@/components/RecurringSettingsSection";
+import { ImportRulesSection } from "@/components/ImportRulesSection";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -283,6 +284,7 @@ export default function SettingsPage() {
               <TabsTrigger value="categories">Categories</TabsTrigger>
               <TabsTrigger value="tags">Tags</TabsTrigger>
               <TabsTrigger value="recurring">Recurring</TabsTrigger>
+              <TabsTrigger value="rules">Rules</TabsTrigger>
             </TabsList>
 
             <TabsContent value="categories">
@@ -525,6 +527,21 @@ export default function SettingsPage() {
                 </CardHeader>
                 <CardContent>
                   <RecurringSettingsSection />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="rules">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Categorization Rules</CardTitle>
+                  <CardDescription>
+                    What the app learned from you. During a CSV import, a transaction whose text
+                    contains a keyword gets its category before the AI is asked.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ImportRulesSection categories={categories} />
                 </CardContent>
               </Card>
             </TabsContent>

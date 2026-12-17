@@ -11,7 +11,8 @@ import { UserMenu } from "@/components/UserMenu";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Wallet, Transaction, Category, Tag, SearchFilters, TransactionSearchResponse } from "@/models/wallets";
-import { TransactionDialog } from "@/components/TransactionDialog";
+import { TransactionDialog, CategoryChange } from "@/components/TransactionDialog";
+import { ApplyToSimilarDialog } from "@/components/ApplyToSimilarDialog";
 import { CSVImportDialog } from "@/components/CSVImportDialog";
 import { WalletTransferDialog } from "@/components/WalletTransferDialog";
 import DateSelector from "@/components/DateSelector";
@@ -332,6 +333,11 @@ export default function WalletPage() {
     setEditingTransaction(null);
     setDialogOpen(true);
   }
+
+  // "Do the same for similar transactions?" after an edit changes a category.
+  // Held here, not in TransactionDialog, because saving reloads the page
+  // data and the loading screen unmounts everything below it.
+  const [similarOffer, setSimilarOffer] = useState<CategoryChange | null>(null);
 
   function handleDialogClose() {
     setDialogOpen(false);
@@ -813,7 +819,19 @@ export default function WalletPage() {
         currency={wallet.currency}
         keepOpen={keepDialogOpen}
         onKeepOpenChange={setKeepDialogOpen}
+        onCategoryChanged={setSimilarOffer}
       />
+
+      {similarOffer && (
+        <ApplyToSimilarDialog
+          open
+          onOpenChange={(o) => { if (!o) setSimilarOffer(null); }}
+          note={similarOffer.note}
+          categoryId={similarOffer.categoryId}
+          categoryName={similarOffer.categoryName}
+          onApplied={handleTransactionSaved}
+        />
+      )}
 
       <CSVImportDialog
         open={importDialogOpen}

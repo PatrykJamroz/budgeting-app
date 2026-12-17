@@ -239,12 +239,17 @@ def _parse_json_map(content: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def categorize_signatures(user, items, category_names, feature="auto_categorize", batch_size=None):
+def categorize_signatures(user, items, category_names, feature="auto_categorize", batch_size=None,
+                          context=None):
     """Batch-categorize unique transaction signatures against the user's existing categories.
 
     Args:
         items: list of (key, signature) tuples — one per UNIQUE description.
         category_names: allowed category names (existing, visible).
+        context: optional lines describing how this user categorized before
+            (saved rules and past transactions, see services.learning_context).
+            They go into the system prompt so suggestions follow the user's
+            habits instead of a stranger's guess.
 
     Returns:
         (mapping, warning, quota_exceeded)
@@ -267,9 +272,16 @@ def categorize_signatures(user, items, category_names, feature="auto_categorize"
             "transaction below, choose EXACTLY ONE category name verbatim from this "
             "list, or 'Uncategorized' if none clearly fit.\n"
             f"Categories: {', '.join(category_names) if category_names else '(none)'}\n"
+            "Some items are category names from another budgeting app, possibly "
+            "in another language (for example Polish): map them by meaning.\n"
             'Reply ONLY with a JSON object mapping each number (as a string) to a '
             'category name, e.g. {"0": "Groceries", "1": "Uncategorized"}.'
         )
+        if context:
+            system += (
+                "\n\nHow this user categorized before. Follow these habits when an "
+                "item is similar:\n" + "\n".join(context)
+            )
         messages = [
             {"role": "system", "content": system},
             {"role": "user", "content": listing},

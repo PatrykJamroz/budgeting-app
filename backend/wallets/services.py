@@ -1,3 +1,4 @@
+import collections
 from collections import defaultdict
 from decimal import Decimal
 from datetime import timedelta
@@ -31,7 +32,7 @@ def suggest_keyword(signature: str) -> str:
     tokens = [t for t in re.split(r"[\s|]+", signature) if t]
     leading = []
     for t in tokens:
-        if t.isalpha() and len(t) >= 2:
+        if t.isalpha() and len(t) >= 2 and len(leading) < 3:
             leading.append(t)
         else:
             break
@@ -42,6 +43,104 @@ def suggest_keyword(signature: str) -> str:
     if alpha:
         return max(alpha, key=len)[:100]
     return tokens[0][:100] if tokens else ""
+
+
+def keyword_pattern(keyword: str) -> "re.Pattern":
+    """Regex that finds keyword as whole words (Unicode-aware).
+
+    "dom" matches "dom", "zakupy dom" and "dom-2", but not "domestos". The
+    keyword is expected in _match_text() form (lowercase, single spaces).
+    """
+    return re.compile(r"(?<!\w)" + re.escape(keyword) + r"(?!\w)")
+
+
+def learning_context(user, max_rules=150, max_examples=100):
+    """Lines that show the AI how this user categorizes.
+
+    Saved rules first (they are explicit decisions), then the most frequent
+    note -> category pairs from the user's categorized transactions. Archived
+    and hidden categories are left out, because the AI may not pick them.
+    """
+    from django.db.models import Count
+
+    lines = []
+    rules = (
+        ImportCategoryRule.objects.filter(
+            user=user, category__is_archived=False, category__is_visible=True
+        )
+        .select_related("category")
+        .order_by("-updated_at")[:max_rules]
+    )
+    for r in rules:
+        if r.match_on == ImportCategoryRule.MATCH_SOURCE_CATEGORY:
+            lines.append(f'- other app\'s category "{r.keyword}" -> {r.category.name}')
+        else:
+            lines.append(f'- text contains "{r.keyword}" -> {r.category.name}')
+    examples = (
+        Transaction.objects.filter(
+            wallet__user=user,
+            category__isnull=False,
+            category__is_archived=False,
+            category__is_visible=True,
+        )
+        .exclude(note__in=["", "Imported transaction"])
+        .values("note", "category__name")
+        .annotate(n=Count("id"))
+        .order_by("-n", "note")[:max_examples]
+    )
+    for e in examples:
+        lines.append(f'- "{e["note"]}" -> {e["category__name"]}')
+    return lines
+
+
+def match_text(text: str) -> str:
+    """Lowercase text and fold column separators and runs of spaces into one space."""
+    return re.sub(r"[\s|]+", " ", text or "").strip().lower()
+
+
+def apply_rule(user, keyword, category, include_categorized=False, dry_run=False,
+               remember=True):
+    """Give category to the user's transactions whose note contains keyword.
+
+    This is how a fix made in the app spreads: the user picks a category for
+    one transaction, and similar transactions follow. Matching is the same
+    whole-word match that import rules use. Transactions in archived wallets
+    are left alone. By default only uncategorized transactions change, so a
+    keyword never overwrites an earlier decision unless the user asks.
+
+    Returns {"keyword", "matched", "updated", "samples", "rule_id"}.
+    """
+    keyword = match_text(keyword)
+    result = {"keyword": keyword, "matched": 0, "updated": 0, "samples": [], "rule_id": None}
+    if not keyword:
+        return result
+    pattern = keyword_pattern(keyword)
+    qs = Transaction.objects.filter(
+        wallet__user=user, wallet__is_archived=False
+    ).exclude(category=category)
+    if not include_categorized:
+        qs = qs.filter(category__isnull=True)
+    ids = []
+    for txn_id, note in qs.values_list("id", "note"):
+        if pattern.search(match_text(note)):
+            ids.append(txn_id)
+            if len(result["samples"]) < 5:
+                result["samples"].append(note)
+    result["matched"] = len(ids)
+    if dry_run:
+        return result
+    with transaction.atomic():
+        if ids:
+            result["updated"] = Transaction.objects.filter(id__in=ids).update(
+                category=category, updated_at=timezone.now()
+            )
+        if remember:
+            rule, _ = ImportCategoryRule.objects.update_or_create(
+                user=user, keyword=keyword, match_on=ImportCategoryRule.MATCH_TEXT,
+                defaults={"category": category},
+            )
+            result["rule_id"] = str(rule.id)
+    return result
 
 
 # A date written as three numeric components, optionally followed by a time.
@@ -749,65 +848,140 @@ class GenericCSVImportService:
         """
         return re.sub(r"[\s|]+", " ", text).strip().lower()
 
+    @staticmethod
+    def source_key(value):
+        """Dedup key of an old-category group (see collect_signatures)."""
+        return "category:" + re.sub(r"\s+", " ", value).strip().lower()
+
     def _upsert_rules(self, rules):
-        """Persist newly-taught {keyword, category_id} rules (idempotent)."""
+        """Persist newly-taught rules (idempotent).
+
+        Each rule is {"keyword", "category_id", "match_on"}. match_on is
+        "text" (default: keyword found in the row text) or "source_category"
+        (keyword equals the file's own category value).
+        """
         _, by_id = self._existing_categories()
         for rule in rules:
+            if not isinstance(rule, dict):
+                continue
             keyword = self._match_text(rule.get("keyword") or "")
-            category = by_id.get(rule.get("category_id"))
-            if not keyword or category is None:
+            category = by_id.get(str(rule.get("category_id")))
+            match_on = rule.get("match_on") or ImportCategoryRule.MATCH_TEXT
+            if not keyword or category is None or match_on not in ImportCategoryRule.MATCH_CHOICES_SET:
                 continue
             ImportCategoryRule.objects.update_or_create(
-                user=self.user, keyword=keyword, defaults={"category": category}
+                user=self.user, keyword=keyword, match_on=match_on,
+                defaults={"category": category},
             )
 
     def _load_rules(self):
-        """Load the user's rules as (keyword, category) sorted longest-first.
+        """Load the user's rules.
 
-        Longest keyword first so the most specific rule wins on overlap.
+        Text rules are sorted longest keyword first, so the most specific rule
+        wins on overlap. Old-category rules are a plain name -> category map.
         """
-        self._rules = [
-            (self._match_text(r.keyword), r.category)
-            for r in ImportCategoryRule.objects.filter(user=self.user).select_related("category")
-        ]
-        self._rules = [(k, c) for k, c in self._rules if k]
-        self._rules.sort(key=lambda kc: len(kc[0]), reverse=True)
+        self._rules = []
+        self._source_rules = {}
+        for r in ImportCategoryRule.objects.filter(user=self.user).select_related("category"):
+            keyword = self._match_text(r.keyword)
+            if not keyword:
+                continue
+            if r.match_on == ImportCategoryRule.MATCH_SOURCE_CATEGORY:
+                self._source_rules[keyword] = r.category
+            else:
+                self._rules.append((keyword, r.category, keyword_pattern(keyword)))
+        self._rules.sort(key=lambda rule: len(rule[0]), reverse=True)
 
     def match_rule(self, signature):
-        """Return (keyword, category) of the most specific rule in signature, or None.
+        """Return (keyword, category) of the most specific text rule in signature, or None.
 
-        Loads the user's rules on first use. The import review step and
-        execute() both call this, so a rule matches the same rows in both.
+        The keyword must appear as whole words: "dom" matches "dom | zakupy"
+        but not "domestos". Loads the user's rules on first use. The import
+        review step and execute() both call this, so a rule matches the same
+        rows in both.
         """
         if not hasattr(self, "_rules"):
             self._load_rules()
         haystack = self._match_text(signature)
-        for keyword, category in self._rules:
-            if keyword in haystack:
+        for keyword, category, pattern in self._rules:
+            if pattern.search(haystack):
                 return keyword, category
         return None
+
+    def match_source_category(self, value):
+        """Return the category a rule assigns to the file's own category value, or None."""
+        if not hasattr(self, "_rules"):
+            self._load_rules()
+        return self._source_rules.get(self._match_text(value))
 
     def _match_rule(self, signature):
         """Return the category for the most specific rule whose keyword is in signature."""
         match = self.match_rule(signature)
         return match[1] if match else None
 
-    def build_signature(self, row, column_mapping):
-        """Join all descriptive column values, excluding the mapped date & amount.
+    def _signature_columns(self, column_mapping):
+        """Columns that make up a row's signature.
 
-        Excluding date and amount is essential: they are high-cardinality, so
-        including them would make almost every row unique and defeat dedup. The
-        remaining columns (mapped or not) provide the "whole row" context.
+        Leaves out the mapped date and amount: they are high-cardinality, so
+        including them would make almost every row unique and defeat dedup.
+        Also leaves out columns with one value in every row (wallet name,
+        currency, author): they cannot tell rows apart, and they would fill
+        keywords and the AI prompt with noise. If that leaves nothing, all
+        columns except date and amount are used. Computed over the whole
+        file, so the review step and execute() get the same signatures.
         """
-        skip = {column_mapping.get("date"), column_mapping.get("amount")}
+        skip = (column_mapping.get("date"), column_mapping.get("amount"))
+        cache = getattr(self, "_sig_cols_cache", None)
+        if cache and cache[0] == skip:
+            return cache[1]
+        cols = [c for c in self.columns if c not in skip]
+        if len(self.rows) >= 2:
+            varying = [
+                c for c in cols
+                if len({(row.get(c) or "").strip() for _, row in self.rows}) > 1
+            ]
+            if varying:
+                cols = varying
+        self._sig_cols_cache = (skip, cols)
+        return cols
+
+    def build_signature(self, row, column_mapping):
+        """Join the row's descriptive values (see _signature_columns) with " | "."""
         parts = []
-        for col in self.columns:
-            if col in skip:
-                continue
+        for col in self._signature_columns(column_mapping):
             val = (row.get(col) or "").strip()
             if val:
                 parts.append(val)
         return " | ".join(parts)
+
+    @staticmethod
+    def _note_text(row, column_mapping):
+        """The mapped note columns, then the tags column, joined by spaces ("" if none)."""
+        note_cols = column_mapping.get("note") or []
+        if isinstance(note_cols, str):
+            note_cols = [note_cols] if note_cols else []
+        cols = list(note_cols)
+        if column_mapping.get("tags"):
+            cols.append(column_mapping["tags"])
+        return " ".join(v for v in ((row.get(c) or "").strip() for c in cols) if v)
+
+    def describe(self, row, column_mapping):
+        """The row's own description: the mapped note columns, then the tags column.
+
+        Keywords are guessed from this, not from the whole signature, so a
+        keyword names the merchant and not the wallet or the transaction type.
+        Falls back to the signature when the row has no note or tags.
+        """
+        return self._note_text(row, column_mapping) or self.build_signature(row, column_mapping)
+
+    def _source_category(self, row, column_mapping):
+        """The file's own category value when it matches no existing category, else ""."""
+        col = column_mapping.get("category")
+        if not col:
+            return ""
+        val = (row.get(col) or "").strip()
+        by_name, _ = self._existing_categories()
+        return val if val and val.lower() not in by_name else ""
 
     def _needs_ai_category(self, row, column_mapping):
         """A row needs AI when it has no mapped category matching an existing one."""
@@ -819,19 +993,41 @@ class GenericCSVImportService:
         return not val or val.lower() not in by_name
 
     def collect_signatures(self, column_mapping, amount_config, filters=None):
-        """Unique descriptions of rows needing AI, most frequent first, capped.
+        """Groups of rows needing a category, most frequent first, capped.
 
-        Each item: {"key", "signature", "count"}. Used by the suggest endpoint
-        to ask the LLM once per unique description rather than once per row.
+        Two kinds of group:
+        - "source_category": the file has its own category column (an export
+          from another budgeting app) and the value matches no existing
+          category. All rows with that value form one group, so a whole
+          history file needs one decision per old category.
+        - "text": every other row needing a category, grouped by identical
+          signature.
+
+        Each item: {"key", "signature", "count", "kind", "keyword_text",
+        "examples"}. Used by the suggest endpoint to ask the LLM once per
+        group rather than once per row.
         """
         if self.rows is None:
             self.columns, self.rows = self._parse_csv()
 
-        groups = {}  # key -> {"key", "signature", "count"}
+        groups = {}
         for _, row in self.rows:
             if filters and not self._matches_filters(row, filters):
                 continue
             if not self._needs_ai_category(row, column_mapping):
+                continue
+            source = self._source_category(row, column_mapping)
+            if source:
+                key = self.source_key(source)
+                group = groups.setdefault(key, {
+                    "key": key, "signature": source, "count": 0,
+                    "kind": "source_category", "keyword_text": source,
+                    "examples": collections.Counter(),
+                })
+                group["count"] += 1
+                desc = self._note_text(row, column_mapping)
+                if desc:
+                    group["examples"][desc] += 1
                 continue
             signature = self.build_signature(row, column_mapping)
             if not signature:
@@ -840,9 +1036,15 @@ class GenericCSVImportService:
             if key in groups:
                 groups[key]["count"] += 1
             else:
-                groups[key] = {"key": key, "signature": signature, "count": 1}
+                groups[key] = {
+                    "key": key, "signature": signature, "count": 1, "kind": "text",
+                    "keyword_text": self.describe(row, column_mapping),
+                    "examples": collections.Counter(),
+                }
 
         ordered = sorted(groups.values(), key=lambda g: g["count"], reverse=True)
+        for g in ordered:
+            g["examples"] = [text for text, _ in g["examples"].most_common(5)]
         return ordered[: settings.AI_IMPORT_MAX_UNIQUE]
 
     def _resolve_category(self, row, column_mapping):
@@ -859,6 +1061,15 @@ class GenericCSVImportService:
         if mapped_val and mapped_val.lower() in by_name:
             return by_name[mapped_val.lower()]          # keep matching mapped value
         signature = self.build_signature(row, column_mapping)
+        if mapped_val:
+            # Old-category group: a text rule (a merchant) is more specific
+            # than the old category, then this import's choice, then a saved
+            # old-category rule.
+            return (
+                self._match_rule(signature)
+                or by_id.get(self.ai_categories.get(self.source_key(mapped_val)) or "")
+                or self.match_source_category(mapped_val)
+            )
         cat_id = self.ai_categories.get(self._norm(signature))
         if cat_id:
             return by_id.get(cat_id)                     # one-off exact override wins

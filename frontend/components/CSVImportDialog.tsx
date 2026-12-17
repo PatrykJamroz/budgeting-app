@@ -14,6 +14,7 @@ import {
   ImportCategorySuggestion,
   Category,
   DateFormatOption,
+  RuleMatchOn,
 } from "@/models/wallets";
 import { suggestImportCategories } from "@/api/ai";
 import { Switch } from "@/components/ui/switch";
@@ -429,15 +430,21 @@ export function CSVImportDialog({
       // Rows with a category AND a keyword become durable rules that cascade to
       // similar rows and persist. Rows with a category but no keyword are
       // one-off exact-signature overrides. "" category = leave Uncategorized.
+      // An old-category group always becomes a rule, so the next import from
+      // the same app needs no review for it.
       if (aiEnabled && suggestions.length > 0) {
         const aiCategories: Record<string, string> = {};
-        const rules: { keyword: string; category_id: string }[] = [];
+        const rules: { keyword: string; category_id: string; match_on: RuleMatchOn }[] = [];
         suggestions.forEach((s) => {
           const categoryId = aiOverrides[s.key];
           if (!categoryId) return; // Uncategorized
+          if (s.kind === "source_category") {
+            rules.push({ keyword: s.signature, category_id: categoryId, match_on: "source_category" });
+            return;
+          }
           const keyword = (keywords[s.key] || "").trim();
           if (keyword) {
-            rules.push({ keyword, category_id: categoryId });
+            rules.push({ keyword, category_id: categoryId, match_on: "text" });
           } else {
             aiCategories[s.key] = categoryId;
           }
@@ -1018,8 +1025,10 @@ export function CSVImportDialog({
                 <>
                 <p className="text-xs text-muted-foreground">
                   Keep a <span className="font-medium">keyword</span> to teach this category for every
-                  transaction containing it — now and on future imports. Clear it to apply the
-                  category to this row only.
+                  transaction containing it, now and on future imports. Clear it to apply the
+                  category to this row only. Rows marked{" "}
+                  <span className="font-medium">old category</span> group everything your file
+                  filed under that name; your choice is saved for the next import.
                 </p>
                 <div className="border rounded-lg overflow-x-auto">
                   <Table>
@@ -1036,6 +1045,9 @@ export function CSVImportDialog({
                         <TableRow key={s.key}>
                           <TableCell className="max-w-[520px]" title={s.signature}>
                             <div className="flex items-center gap-2">
+                              {s.kind === "source_category" && (
+                                <Badge variant="outline" className="shrink-0">old category</Badge>
+                              )}
                               <span className="truncate">{s.signature}</span>
                               {s.source === "rule" && (
                                 <Badge variant="secondary" className="shrink-0 gap-1">
@@ -1043,9 +1055,22 @@ export function CSVImportDialog({
                                 </Badge>
                               )}
                             </div>
+                            {s.kind === "source_category" && s.examples.length > 0 && (
+                              <p
+                                className="mt-1 truncate text-xs text-muted-foreground"
+                                title={s.examples.join(", ")}
+                              >
+                                e.g. {s.examples.join(", ")}
+                              </p>
+                            )}
                           </TableCell>
                           <TableCell className="text-right">{s.count}</TableCell>
                           <TableCell>
+                            {s.kind === "source_category" ? (
+                              <span className="text-xs text-muted-foreground">
+                                all &ldquo;{s.signature}&rdquo; rows
+                              </span>
+                            ) : (
                             <Input
                               value={keywords[s.key] ?? ""}
                               placeholder="(this row only)"
@@ -1054,6 +1079,7 @@ export function CSVImportDialog({
                               }
                               className="h-9"
                             />
+                            )}
                           </TableCell>
                           <TableCell>
                             <Select

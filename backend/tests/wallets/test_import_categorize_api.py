@@ -178,15 +178,15 @@ class TestImportRulesAPI(TestCase):
         self.assertEqual(provider.complete.call_count, 1)
 
     def test_multi_column_rule_prefills_review_step(self):
-        # A keyword saved from a multi-column signature (words joined by
-        # spaces) must match in the review step, where columns join with " | ".
+        # A keyword that spans columns (words joined by spaces) must match in
+        # the review step, where columns join with " | ".
         csv = (
-            "Date,Amount,Account,Category,Author\n"
-            "2024-01-01,-45.20,PJ,Zakupy,Patryk\n"
-            "2024-01-09,5000.00,PJ,Pensja,Patryk\n"
+            "Date,Amount,Account,Shop,City\n"
+            "2024-01-01,-45.20,PJ,Zakupy,Kraków\n"
+            "2024-01-09,5000.00,PJ,Pensja,Gdańsk\n"
         )
         ImportCategoryRule.objects.create(
-            user=self.user, keyword="pj zakupy patryk", category=self.groc
+            user=self.user, keyword="zakupy kraków", category=self.groc
         )
         provider = mock_provider('{"0": "Uncategorized"}')
         with patch("wallets.ai.get_provider", return_value=provider):

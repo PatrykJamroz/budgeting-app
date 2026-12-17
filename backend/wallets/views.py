@@ -23,11 +23,11 @@ from .serializers import (
     RecurringTransactionSerializer, RecurringTransactionExecutionSerializer,
     BudgetRuleSerializer, BudgetOverrideSerializer, BudgetSummarySerializer,
     UserProfileSerializer, WalletTransferSerializer, WalletTransferPatchSerializer,
-    SavingsGoalSerializer, ImportCategoryRuleSerializer,
+    SavingsGoalSerializer, ImportCategoryRuleSerializer, ApplyRuleSerializer,
 )
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from .services import GenericCSVImportService, DashboardService, get_rate, SavingsGoalService, suggest_keyword
+from .services import apply_rule, learning_context, GenericCSVImportService, DashboardService, get_rate, SavingsGoalService, suggest_keyword
 from .ai import ai_service, categorize_signatures
 import json
 
@@ -780,12 +780,23 @@ class CSVCategorizeView(APIView):
         by_name = {c.name.lower(): c for c in categories}
         names = [c.name for c in categories]
 
-        # Apply the user's learned rules first (longest keyword wins) — these
-        # skip the LLM entirely, so known merchants are free, instant, and
-        # consistent. Only truly-unknown descriptions go to the model.
+        # Apply the user's learned rules first: these skip the LLM entirely,
+        # so known merchants and old categories are free, instant, and
+        # consistent. Only unknown groups go to the model.
         resolved = {}   # key -> (category, keyword, source)
         to_llm = []
         for u in uniques:
+            if u["kind"] == "source_category":
+                category = service.match_source_category(u["signature"])
+                if category is not None:
+                    resolved[u["key"]] = (category, u["signature"], "rule")
+                    continue
+                examples = "; ".join(u["examples"][:5])
+                text = f'Category "{u["signature"]}" from another app'
+                if examples:
+                    text += f" (examples: {examples})"
+                to_llm.append((u["key"], text))
+                continue
             match = service.match_rule(u["signature"])
             if match is not None:
                 keyword, category = match
@@ -793,7 +804,9 @@ class CSVCategorizeView(APIView):
             else:
                 to_llm.append((u["key"], u["signature"]))
 
-        mapping, warning, quota_exceeded = categorize_signatures(request.user, to_llm, names)
+        mapping, warning, quota_exceeded = categorize_signatures(
+            request.user, to_llm, names, context=learning_context(request.user)
+        )
         for key, name in mapping.items():
             cat = by_name.get(name.lower())
             if cat:
@@ -802,13 +815,20 @@ class CSVCategorizeView(APIView):
         suggestions = []
         for u in uniques:
             cat, keyword, source = resolved.get(u["key"], (None, None, None))
+            if keyword is None:
+                keyword = (
+                    u["signature"] if u["kind"] == "source_category"
+                    else suggest_keyword(u["keyword_text"])
+                )
             suggestions.append({
                 "key": u["key"],
                 "signature": u["signature"],
                 "count": u["count"],
+                "kind": u["kind"],
+                "examples": u["examples"],
                 "category_id": str(cat.id) if cat else None,
                 "category_name": cat.name if cat else None,
-                "keyword": keyword if keyword is not None else suggest_keyword(u["signature"]),
+                "keyword": keyword,
                 "source": source,
             })
 
@@ -1477,11 +1497,39 @@ class ImportCategoryRuleList(generics.ListCreateAPIView):
         ).select_related("category")
 
 
-class ImportCategoryRuleDetail(generics.DestroyAPIView):
-    """DELETE /api/wallets/import-rules/{id}/ — forget a learned rule."""
+class ImportCategoryRuleDetail(generics.RetrieveUpdateDestroyAPIView):
+    """GET/PATCH/DELETE /api/wallets/import-rules/{id}/ — view, change or forget a rule."""
     serializer_class = ImportCategoryRuleSerializer
     permission_classes = [IsAuthenticated]
     authentication_classes = [JWTAuthentication]
 
     def get_queryset(self):
-        return ImportCategoryRule.objects.filter(user=self.request.user)
+        return ImportCategoryRule.objects.filter(user=self.request.user).select_related("category")
+
+
+class ApplyRuleView(APIView):
+    """POST /api/wallets/import-rules/apply/ — spread a category to similar transactions.
+
+    Body: {category_id, keyword | note, include_categorized=false,
+    dry_run=false, remember=true}. Without a keyword, one is guessed from
+    note (the same guess the import review step makes). With dry_run, nothing
+    changes and the response says how many transactions would change.
+    Response: {keyword, matched, updated, samples, rule_id}.
+    """
+    permission_classes = [IsAuthenticated]
+    authentication_classes = [JWTAuthentication]
+
+    def post(self, request):
+        serializer = ApplyRuleSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        keyword = (data.get("keyword") or "").strip() or suggest_keyword(data.get("note") or "")
+        result = apply_rule(
+            request.user,
+            keyword,
+            data["category_id"],
+            include_categorized=data["include_categorized"],
+            dry_run=data["dry_run"],
+            remember=data["remember"],
+        )
+        return Response(result)

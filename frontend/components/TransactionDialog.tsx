@@ -56,6 +56,14 @@ interface TransactionDialogProps {
   currency: Currency;
   keepOpen: boolean;
   onKeepOpenChange: (keepOpen: boolean) => void;
+  /** Called after an edit changed the category, to offer "apply to similar". */
+  onCategoryChanged?: (change: CategoryChange) => void;
+}
+
+export interface CategoryChange {
+  note: string;
+  categoryId: string;
+  categoryName: string;
 }
 
 export function TransactionDialog({
@@ -72,6 +80,7 @@ export function TransactionDialog({
   currency,
   keepOpen,
   onKeepOpenChange,
+  onCategoryChanged,
 }: TransactionDialogProps) {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
@@ -436,6 +445,16 @@ export function TransactionDialog({
         toast.success("Transaction updated");
         onSaved();
         onClose();
+        const newCategory = categories.find((c) => c.id === formData.category);
+        const note = formData.note.trim();
+        if (
+          newCategory &&
+          newCategory.id !== transaction.category?.id &&
+          note &&
+          note !== "Imported transaction"
+        ) {
+          onCategoryChanged?.({ note, categoryId: newCategory.id, categoryName: newCategory.name });
+        }
       } else {
         await axiosInstance.post("transactions/", payload);
 
@@ -1092,6 +1111,7 @@ export function TransactionDialog({
         </div>
       </DialogContent>
     </Dialog>
+
     </>
   );
 }

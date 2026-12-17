@@ -146,6 +146,28 @@ export interface ImportCategorySuggestion {
     category_name: string | null;
     keyword: string;        // editable merchant keyword (rule match text)
     source: "rule" | "ai" | null;  // where the suggestion came from
+    // "text": rows grouped by identical description. "source_category": all
+    // rows whose own category column (another app's export) has this value.
+    kind: "text" | "source_category";
+    examples: string[];     // a few notes from the group (source_category only)
+}
+
+export type RuleMatchOn = "text" | "source_category";
+
+export interface ImportRule {
+    id: string;
+    keyword: string;
+    match_on: RuleMatchOn;
+    category: Category;
+    updated_at: string;
+}
+
+export interface ApplyRuleResult {
+    keyword: string;
+    matched: number;
+    updated: number;
+    samples: string[];
+    rule_id: string | null;
 }
 
 export interface ImportCategorizeResponse {

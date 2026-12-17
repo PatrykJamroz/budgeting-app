@@ -482,16 +482,27 @@ class UserAIQuota(models.Model):
 
 
 class ImportCategoryRule(models.Model):
-    """A user-taught mapping from a description keyword to a category.
+    """A user-taught mapping to a category, used by CSV import and "apply to similar".
 
-    During CSV import, any transaction whose (whole-row) signature contains the
-    keyword (case-insensitive substring) is assigned this category — before the
-    LLM is consulted. Rules persist across imports, so teaching a merchant once
-    makes it free and instant thereafter. Keyword is stored lowercased.
+    match_on="text": any transaction whose text contains the keyword as whole
+    words (case-insensitive) gets this category, before the LLM is consulted.
+    match_on="source_category": the keyword is a category name from another
+    app's export; rows with that value in the mapped category column get this
+    category. Rules persist across imports, so teaching a merchant once makes
+    it free and instant thereafter. Keyword is stored lowercased.
     """
+    MATCH_TEXT = "text"
+    MATCH_SOURCE_CATEGORY = "source_category"
+    MATCH_CHOICES = [
+        (MATCH_TEXT, "Text contains keyword"),
+        (MATCH_SOURCE_CATEGORY, "Category in the imported file"),
+    ]
+    MATCH_CHOICES_SET = {MATCH_TEXT, MATCH_SOURCE_CATEGORY}
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="import_category_rules")
     keyword = models.CharField(max_length=100)
+    match_on = models.CharField(max_length=20, choices=MATCH_CHOICES, default=MATCH_TEXT)
     category = models.ForeignKey(
         TransactionCategory, on_delete=models.CASCADE, related_name="import_rules"
     )
@@ -499,8 +510,8 @@ class ImportCategoryRule(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        unique_together = [["user", "keyword"]]
-        ordering = ["keyword"]
+        unique_together = [["user", "match_on", "keyword"]]
+        ordering = ["match_on", "keyword"]
 
     def __str__(self):
         return f"{self.keyword} -> {self.category.name}"

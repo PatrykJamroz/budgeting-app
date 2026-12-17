@@ -102,7 +102,7 @@ class TestRuleEngine(TestCase):
         uniques = self._service(csv).collect_signatures(mapping, {"mode": "signed"})
         self.assertEqual(len(uniques), 1)
         keyword = suggest_keyword(uniques[0]["signature"])
-        self.assertEqual(keyword, "PJ Expense Zakupy PLN Patryk")
+        self.assertEqual(keyword, "PJ Expense Zakupy")  # at most 3 leading words
 
         self._service(csv).execute(
             mapping,

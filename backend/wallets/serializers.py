@@ -1,3 +1,4 @@
+import re
 from rest_framework import serializers
 from .models import (
     Transaction,
@@ -400,13 +401,16 @@ class AmountConfigSerializer(serializers.Serializer):
 
 
 class ImportCategoryRuleSerializer(serializers.ModelSerializer):
-    """A learned keyword -> category rule for CSV import auto-categorization."""
+    """A learned rule: keyword (or another app's category name) -> category."""
     category = CategorySerializer(read_only=True)
     category_id = serializers.UUIDField(write_only=True)
+    match_on = serializers.ChoiceField(
+        choices=ImportCategoryRule.MATCH_CHOICES, default=ImportCategoryRule.MATCH_TEXT
+    )
 
     class Meta:
         model = ImportCategoryRule
-        fields = ["id", "keyword", "category", "category_id", "updated_at"]
+        fields = ["id", "keyword", "match_on", "category", "category_id", "updated_at"]
         read_only_fields = ["id", "updated_at"]
 
     def validate_category_id(self, value):
@@ -416,10 +420,23 @@ class ImportCategoryRuleSerializer(serializers.ModelSerializer):
         return value
 
     def validate_keyword(self, value):
-        value = (value or "").strip().lower()
+        value = re.sub(r"[\s|]+", " ", value or "").strip().lower()
         if not value:
             raise serializers.ValidationError("Keyword is required.")
         return value
+
+    def validate(self, attrs):
+        # Keyword and type are unique per user: refuse an edit that would
+        # collide with another rule (create upserts instead, see create()).
+        if self.instance is not None:
+            keyword = attrs.get("keyword", self.instance.keyword)
+            match_on = attrs.get("match_on", self.instance.match_on)
+            clash = ImportCategoryRule.objects.filter(
+                user=self.instance.user, keyword=keyword, match_on=match_on
+            ).exclude(id=self.instance.id)
+            if clash.exists():
+                raise serializers.ValidationError({"keyword": "A rule with this keyword already exists."})
+        return attrs
 
     def create(self, validated_data):
         user = self.context["request"].user
@@ -428,9 +445,43 @@ class ImportCategoryRuleSerializer(serializers.ModelSerializer):
         rule, _ = ImportCategoryRule.objects.update_or_create(
             user=user,
             keyword=validated_data["keyword"],
+            match_on=validated_data.get("match_on", ImportCategoryRule.MATCH_TEXT),
             defaults={"category_id": category_id},
         )
         return rule
+
+    def update(self, instance, validated_data):
+        if "category_id" in validated_data:
+            instance.category_id = validated_data.pop("category_id")
+        for field in ("keyword", "match_on"):
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
+        instance.save()
+        return instance
+
+
+class ApplyRuleSerializer(serializers.Serializer):
+    """Input of POST /api/wallets/import-rules/apply/."""
+    category_id = serializers.UUIDField()
+    keyword = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    note = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    include_categorized = serializers.BooleanField(default=False)
+    dry_run = serializers.BooleanField(default=False)
+    remember = serializers.BooleanField(default=True)
+
+    def validate_category_id(self, value):
+        user = self.context["request"].user
+        category = TransactionCategory.objects.filter(
+            id=value, user=user, is_archived=False
+        ).first()
+        if category is None:
+            raise serializers.ValidationError("Category not found.")
+        return category
+
+    def validate(self, attrs):
+        if not (attrs.get("keyword") or "").strip() and not (attrs.get("note") or "").strip():
+            raise serializers.ValidationError("Give a keyword or a note.")
+        return attrs
 
 
 class CSVExecuteSerializer(serializers.Serializer):
