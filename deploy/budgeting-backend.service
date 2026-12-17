@@ -1,0 +1,12 @@
+[Unit]
+Description=Budgeting app backend (Django + gunicorn, port 8100)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/dev/budgeting-app/backend
+ExecStart=%h/dev/budgeting-app/backend/venv/bin/gunicorn config.wsgi --bind 0.0.0.0:8100 --workers 2 --access-logfile -
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

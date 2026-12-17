@@ -44,7 +44,7 @@ import { axiosInstance } from "@/api/axiosInstance";
 const response = await axiosInstance.get<Wallet[]>("wallets/");
 ```
 
-- Base URL: `http://localhost:8100/api/`
+- Base URL: `/api/` (same origin). `next.config.ts` forwards it to Django at `BACKEND_URL`, default `http://localhost:8100`
 - Auth: JWT injected automatically from `localStorage` (`token.access`)
 - 401 handling: attempts token refresh; on failure clears token and redirects to `/login`
 

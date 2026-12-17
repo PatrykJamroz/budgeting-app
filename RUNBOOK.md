@@ -2,6 +2,39 @@
 
 Single-user personal deployment. Runs over the home LAN; edit over SSH + VS Code Remote.
 
+## Current deployment (auto-deploy from `main`)
+
+The PC (`pj-NucBoxG5`, `192.168.1.106`, Ubuntu 24.04) runs the app from the checkout at `~/dev/budgeting-app` on branch `main`. You push to `main` from the Mac. Within 5 minutes the PC deploys the new commits.
+
+- App: `http://192.168.1.106:3100` (or `http://pj-nucboxg5.local:3100`). The browser calls `/api/` on the same address, and the Next.js server forwards it to Django on `localhost:8100` (`frontend/next.config.ts`).
+- Data: `~/.budgeting-app/db.sqlite3` (set by `DATABASE_URL` in `backend/.env`).
+- Services: two systemd user units from `deploy/`, installed in `~/.config/systemd/user/`. The backend runs gunicorn on port 8100. The frontend runs `next start` on port 3100.
+- Deploy: cron runs `~/.budgeting-app/deploy/deploy.sh` every 5 minutes, a copy of `deploy/deploy.sh`. If `origin/main` has new commits, it fast-forwards, installs dependencies, migrates, rebuilds the frontend and restarts both services. If the checkout has uncommitted changes or is on another branch, it skips the deploy and logs why.
+- Log: `~/.budgeting-app/logs/deploy.log`. It gets a line only when a deploy runs or is skipped.
+- Node and pnpm come from Volta (`~/.volta`). Python is the system `python3` (3.12) in `backend/venv`.
+- No address is built into the frontend, so a new IP for the PC breaks nothing: open the app at the new address. `frontend/.env.local` must not set `NEXT_PUBLIC_API_URL`, or the forwarding is skipped.
+
+Common commands on the PC:
+
+```bash
+# Status and logs of the services
+systemctl --user status budgeting-backend budgeting-frontend
+journalctl --user -u budgeting-backend -n 50
+
+# Rebuild and restart without a new commit
+FORCE=1 ~/.budgeting-app/deploy/deploy.sh
+
+# After a change to deploy/ in the repo, install the new copies
+cp ~/dev/budgeting-app/deploy/deploy.sh ~/.budgeting-app/deploy/
+cp ~/dev/budgeting-app/deploy/*.service ~/.config/systemd/user/ && systemctl --user daemon-reload
+```
+
+The services start with your user session. To make them start at boot without a login, run this once on the PC:
+
+```bash
+sudo loginctl enable-linger pj
+```
+
 ## First-time setup
 
 ```bash
@@ -28,8 +61,7 @@ python manage.py seed_categories        # optional: default categories
 # 5. Frontend
 cd ../frontend
 pnpm install
-cp .env.example .env.local
-#   Edit .env.local: set NEXT_PUBLIC_API_URL=http://<mini-pc-ip>:8100/api/
+#   No .env.local needed: the frontend forwards /api/ to Django on localhost:8100.
 ```
 
 ## Run (two terminals / two tmux panes)
@@ -128,6 +160,6 @@ added to the category/profile signals stops them from firing during
 `loaddata`'s deserialization, which previously caused duplicate-category
 errors on restore).
 
-## Appendix — run-on-boot + HTTPS (optional, not required for MVP)
+## Appendix — HTTPS (optional, not required for MVP)
 
-For always-on with auto-restart, use two `systemd` user services (backend `gunicorn config.wsgi`, frontend `next start` after `next build`). For HTTPS on the LAN without certificate hassle, put both behind **Tailscale** (`tailscale serve`) or a **Caddy** reverse proxy with a local CA. These are documented as a later production step — the `runserver`/`pnpm dev` setup above is sufficient for personal daily use.
+Run-on-boot is in place (see "Current deployment" above). For HTTPS on the LAN without certificate hassle, put both behind **Tailscale** (`tailscale serve`) or a **Caddy** reverse proxy with a local CA. These are documented as a later production step — the `runserver`/`pnpm dev` setup above is sufficient for personal daily use.

@@ -1,0 +1,14 @@
+[Unit]
+Description=Budgeting app frontend (Next.js production server, port 3100)
+After=network-online.target budgeting-backend.service
+
+[Service]
+WorkingDirectory=%h/dev/budgeting-app/frontend
+Environment=VOLTA_HOME=%h/.volta
+Environment=PATH=%h/.volta/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.volta/bin/pnpm start -H 0.0.0.0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
