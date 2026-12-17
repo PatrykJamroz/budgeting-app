@@ -5,7 +5,7 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowLeft, Plus, Edit, Trash2, TrendingUp, TrendingDown, Wallet as WalletIcon, Upload, BarChart3, Search, ArrowLeftRight, Download, Loader2 } from "lucide-react";
+import { ArrowLeft, Plus, Edit, Trash2, TrendingUp, TrendingDown, Wallet as WalletIcon, Upload, BarChart3, Search, ArrowLeftRight, Download, Loader2, ListPlus } from "lucide-react";
 import { DynamicIcon } from "@/components/IconPicker";
 import { UserMenu } from "@/components/UserMenu";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -215,6 +215,11 @@ export default function WalletPage() {
       fetchTags();
     }
   }, [params.id]);
+
+  // ?import=1 (the catch-up screen's "Import a bank export") opens the CSV import.
+  useEffect(() => {
+    if (searchParams.get('import') === '1') setImportDialogOpen(true);
+  }, [searchParams]);
 
   // Fetch wallet and transactions when month/year changes
   useEffect(() => {
@@ -441,6 +446,12 @@ export default function WalletPage() {
                 <ArrowLeft className="mr-2 h-4 w-4" /> Back to Dashboard
               </Button>
               <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => router.push(`/wallet/${params.id}/catch-up`)}
+                >
+                  <ListPlus className="mr-2 h-4 w-4" /> Catch up
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"

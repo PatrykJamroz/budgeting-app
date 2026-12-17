@@ -12,7 +12,7 @@ from .models import (
     SavingsGoal,
     ImportCategoryRule,
 )
-from django.db.models import Sum
+from django.db.models import Max, Sum
 from decimal import Decimal
 from django.utils import timezone
 import uuid
@@ -161,7 +161,7 @@ class TransactionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Transaction
-        fields = ['note', 'amount', 'currency', 'id', 'date', 'category', 'category_id', 'tags', 'tag_ids', 'transfer_ref', 'peer_wallet']
+        fields = ['note', 'amount', 'currency', 'id', 'date', 'category', 'category_id', 'tags', 'tag_ids', 'transfer_ref', 'peer_wallet', 'refund_expected', 'refund_received']
         read_only_fields = ['id', 'transfer_ref', 'peer_wallet']
     def validate_category_id(self, value):
         """
@@ -186,6 +186,16 @@ class TransactionSerializer(serializers.ModelSerializer):
         """A zero-amount transaction is meaningless (neither income nor expense)."""
         if value == 0:
             raise serializers.ValidationError("Amount must not be zero.")
+        return value
+
+    def validate_refund_expected(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Must not be negative.")
+        return value
+
+    def validate_refund_received(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Must not be negative.")
         return value
 
     def validate_tag_ids(self, value):
@@ -268,6 +278,15 @@ class TransactionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 f"Transaction currency ({currency}) must match wallet currency ({wallet.currency})."
             )
+
+        # A partial update may send only one of the two refund fields, so
+        # compare against the stored value for the other one.
+        expected = data.get('refund_expected', getattr(self.instance, 'refund_expected', 0))
+        received = data.get('refund_received', getattr(self.instance, 'refund_received', 0))
+        if received > expected:
+            raise serializers.ValidationError(
+                {"refund_received": "Must not be more than refund_expected."}
+            )
         return data
 
 
@@ -299,6 +318,7 @@ class WalletSerializer(serializers.ModelSerializer):
     consider caching or using select_related/prefetch_related queries.
     """
     balance = serializers.SerializerMethodField()
+    last_transaction_date = serializers.SerializerMethodField()
 
     class Meta:
         model = Wallet
@@ -340,6 +360,19 @@ class WalletSerializer(serializers.ModelSerializer):
             return obj.calculated_balance
         total = Transaction.objects.filter(wallet=obj).aggregate(Sum('amount'))['amount__sum'] or 0
         return obj.initial_value + total
+
+    def get_last_transaction_date(self, obj):
+        """Date of the newest transaction up to now, or None.
+
+        The catch-up screen starts from the day after it. Future-dated rows
+        (planned recurring ones) are left out, as they say nothing about
+        what the user has logged.
+        """
+        last = (
+            Transaction.objects.filter(wallet=obj, date__lte=timezone.now())
+            .aggregate(Max('date'))['date__max']
+        )
+        return last.date().isoformat() if last else None
 
 
 class CSVParseSerializer(serializers.Serializer):

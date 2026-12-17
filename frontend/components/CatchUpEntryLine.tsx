@@ -1,0 +1,232 @@
+"use client";
+
+import { forwardRef, KeyboardEvent, useMemo, useState } from "react";
+import { Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Category, Currency, ImportRule, Tag } from "@/models/wallets";
+import { applySuggestion, ParsedEntry, parseEntry, suggestionsFor } from "@/lib/quickEntry";
+import { formatCurrency } from "@/lib/currency";
+import { cn } from "@/lib/utils";
+
+interface Props {
+  draft: string;
+  onDraftChange: (value: string) => void;
+  categories: Category[];
+  tags: Tag[];
+  rules: ImportRule[];
+  currency: Currency;
+  expectBack: boolean;
+  onExpectBackChange: (value: boolean) => void;
+  /** Set while logging money back for an earlier expense. */
+  linkLabel: string | null;
+  onCancelLink: () => void;
+  saving: boolean;
+  onSave: (parsed: ParsedEntry) => void;
+}
+
+/**
+ * One-line entry: "<amount> <category> <note> #tags !".
+ * Tab (or Enter on an unfinished word) picks the highlighted suggestion,
+ * Enter saves, the arrow keys move in the suggestion list.
+ */
+export const CatchUpEntryLine = forwardRef<HTMLInputElement, Props>(function CatchUpEntryLine(
+  {
+    draft, onDraftChange, categories, tags, rules, currency, expectBack, onExpectBackChange,
+    linkLabel, onCancelLink, saving, onSave,
+  },
+  ref
+) {
+  const [highlight, setHighlight] = useState(0);
+  const [closed, setClosed] = useState(false);
+
+  const parsed = useMemo(() => parseEntry(draft, categories, rules), [draft, categories, rules]);
+  const suggestions = useMemo(
+    () => (closed ? [] : suggestionsFor(parsed, categories, tags)),
+    [closed, parsed, categories, tags]
+  );
+  const hi = Math.min(highlight, Math.max(0, suggestions.length - 1));
+  const picking = parsed.typing === "category" && suggestions.length > 0;
+  const back = parsed.expectBack || expectBack;
+  const canSave = parsed.amount !== null && !saving;
+  const category = categories.find((c) => c.id === parsed.categoryId) ?? null;
+
+  function change(value: string) {
+    setHighlight(0);
+    setClosed(false);
+    onDraftChange(value);
+  }
+
+  function accept(index: number) {
+    change(applySuggestion(draft, suggestions[index]));
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    const lastWord = (draft.match(/\S*$/)?.[0] ?? "").toLowerCase();
+    if (suggestions.length > 0) {
+      const exact = suggestions[hi].value.toLowerCase() === lastWord;
+      if (e.key === "Tab" || (e.key === "Enter" && !exact)) {
+        e.preventDefault();
+        accept(hi);
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        setHighlight((hi + step + suggestions.length) % suggestions.length);
+        return;
+      }
+      if (e.key === "Escape") {
+        setClosed(true);
+        return;
+      }
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (canSave) onSave(parsed);
+    }
+  }
+
+  let help = "";
+  if (linkLabel) help = `Type the amount you got back for ${linkLabel}, for example +120.`;
+  else if (!draft.trim()) help = "Start with the amount. Then a category, a note, and #tags.";
+  else if (parsed.amount === null) help = "Amount first, for example 23,50.";
+  else if (picking) help = `Tab picks ${suggestions[hi].label}. Keep typing for a note without a category.`;
+  else if (!parsed.categoryId) help = "No category yet: type its first letters, or save as Uncategorized.";
+  else if (parsed.categoryFrom === "rule") help = "Category from your learned rule. Type a category to change it.";
+
+  return (
+    <div className="flex flex-col gap-3">
+      <label htmlFor="catchup-entry" className="text-xs font-semibold text-muted-foreground">
+        Amount, category, note, #tags
+      </label>
+      <div className="relative">
+        <div className="flex h-14 items-center gap-2 rounded-xl border-2 border-foreground bg-white pl-4 pr-2 focus-within:ring-4 focus-within:ring-emerald-100">
+          <input
+            id="catchup-entry"
+            ref={ref}
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            value={draft}
+            onChange={(e) => change(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder="23,50 gro… weekly shop #kids"
+            role="combobox"
+            aria-expanded={suggestions.length > 0}
+            aria-controls="catchup-suggestions"
+            aria-activedescendant={suggestions.length ? `catchup-sugg-${hi}` : undefined}
+            className="min-w-0 flex-1 bg-transparent font-mono text-xl outline-none placeholder:text-muted-foreground/60"
+          />
+          {linkLabel ? (
+            <Button type="button" variant="outline" size="sm" onClick={onCancelLink}>
+              <Undo2 className="mr-1 h-4 w-4" /> Cancel money back
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={back}
+              onClick={() => onExpectBackChange(!expectBack)}
+              className={cn("whitespace-nowrap", back && "border-orange-700 bg-orange-100 text-orange-800 hover:bg-orange-100")}
+            >
+              <Undo2 className="mr-1 h-4 w-4" /> Expect money back
+            </Button>
+          )}
+          <Button
+            type="button"
+            disabled={!canSave}
+            onClick={() => onSave(parsed)}
+            className="bg-emerald-700 hover:bg-emerald-800"
+          >
+            Save ↵
+          </Button>
+        </div>
+
+        {suggestions.length > 0 && (
+          <div
+            id="catchup-suggestions"
+            role="listbox"
+            className="absolute left-0 top-[62px] z-20 w-80 rounded-xl border bg-white p-1.5 shadow-lg"
+          >
+            <div className="px-2 pb-1.5 pt-1 text-[11px] text-muted-foreground">
+              {parsed.typing === "tag" ? "Tags" : "Categories"} · Tab to pick
+            </div>
+            {suggestions.map((s, i) => (
+              <button
+                key={s.label + i}
+                id={`catchup-sugg-${i}`}
+                type="button"
+                role="option"
+                aria-selected={i === hi}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => accept(i)}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm",
+                  i === hi ? "bg-muted" : "hover:bg-muted/60"
+                )}
+              >
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
+                <span>{s.label}</span>
+                <span className="ml-auto text-[11px] text-muted-foreground">
+                  {s.isNew ? "new tag" : s.kind}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+        {parsed.amount !== null && (
+          <Chip kind="amount" className="bg-foreground text-background">
+            {formatCurrency(linkLabel ? Math.abs(parsed.amount) : parsed.amount, currency)}
+          </Chip>
+        )}
+        {parsed.amount !== null && (
+          <Chip
+            kind={parsed.categoryFrom === "rule" ? "rule" : "category"}
+            className={category || picking ? "bg-emerald-50 text-emerald-800" : "bg-orange-100 text-orange-800"}
+          >
+            {picking ? `${suggestions[hi].label}?` : category?.name ?? "Uncategorized"}
+          </Chip>
+        )}
+        {parsed.note && !picking && <Chip kind="note" className="bg-muted">{parsed.note}</Chip>}
+        {parsed.tagNames.map((t) => (
+          <Chip key={t} kind="tag" className="bg-blue-50 text-blue-700">#{t}</Chip>
+        ))}
+        {back && parsed.amount !== null && parsed.amount < 0 && !linkLabel && (
+          <Chip kind="back" className="bg-orange-100 text-orange-800">
+            expect {formatCurrency(Math.abs(parsed.amount), currency)}
+          </Chip>
+        )}
+        <span className="text-xs text-muted-foreground">{help}</span>
+      </div>
+
+      <div className="flex flex-wrap gap-4 border-t pt-2 text-xs text-muted-foreground">
+        <span><Kbd>Tab</Kbd> accept suggestion</span>
+        <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> move in the list</span>
+        <span><Kbd>↵</Kbd> save, keep the date</span>
+        <span><Kbd>+</Kbd>4200 = income</span>
+        <span><Kbd>!</Kbd> = expect money back</span>
+      </div>
+    </div>
+  );
+});
+
+function Chip({ kind, className, children }: { kind: string; className?: string; children: React.ReactNode }) {
+  return (
+    <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium", className)}>
+      <span className="text-[10px] uppercase tracking-wider opacity-70">{kind}</span>
+      {children}
+    </span>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="inline-block rounded border border-b-2 bg-white px-1.5 font-mono text-[11px] text-foreground/80">
+      {children}
+    </kbd>
+  );
+}

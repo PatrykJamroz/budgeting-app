@@ -12,6 +12,8 @@ export interface Wallet {
     initial_value: number;
     currency: Currency;
     balance: number;
+    /** YYYY-MM-DD of the newest transaction up to today, or null. */
+    last_transaction_date: string | null;
 }
 
 export interface Category {
@@ -48,6 +50,10 @@ export interface Transaction {
     tags: Tag[];
     transfer_ref: string | null;
     peer_wallet: { id: string; name: string; currency: Currency } | null;
+    /** Money expected back (a return, a shared bill). Decimal string from the API. */
+    refund_expected: string;
+    /** Money already back. Open while refund_received < refund_expected. */
+    refund_received: string;
 }
 
 // Form data types for creating/updating

@@ -58,6 +58,19 @@ def _param_int(params, name, minimum=None, maximum=None):
     return value
 
 
+def _param_bool(params, name):
+    """Parse a true/false query param. Absent means False; junk is a 400."""
+    raw = params.get(name)
+    if raw is None or raw == '':
+        return False
+    value = raw.strip().lower()
+    if value in ('1', 'true', 'yes'):
+        return True
+    if value in ('0', 'false', 'no'):
+        return False
+    raise ValidationError({name: "Must be true or false."})
+
+
 def _param_date(params, name):
     """Return query param `name` as a date parsed from YYYY-MM-DD, or None."""
     raw = params.get(name)
@@ -194,6 +207,10 @@ class WalletTransactionList(generics.ListCreateAPIView):
     If either date_from or date_to is supplied, the explicit range wins and
     month/year are ignored. Invalid values return 400, not 500.
 
+    Work-list flags (true/false), which also switch off the month default:
+        awaiting_refund: only rows with money still expected back
+        uncategorized:   only rows with no category (transfers left out)
+
     Examples:
         GET /wallets/1/transactions/?month=11&year=2025
         GET /wallets/1/transactions/?date_from=2025-11-01&date_to=2026-01-31
@@ -235,8 +252,19 @@ class WalletTransactionList(generics.ListCreateAPIView):
         date_from = _param_date(params, 'date_from')
         date_to = _param_date(params, 'date_to')
 
+        # Work lists for the catch-up screen. Either flag drops the default
+        # current-month window, so the list covers all dates unless a range
+        # is also given.
+        awaiting_refund = _param_bool(params, 'awaiting_refund')
+        uncategorized = _param_bool(params, 'uncategorized')
+        if awaiting_refund:
+            queryset = queryset.filter(refund_received__lt=F('refund_expected'))
+        if uncategorized:
+            # Transfers carry no category by design, so they are not "to fix".
+            queryset = queryset.filter(category__isnull=True, transfer_ref__isnull=True)
+
         # Explicit range mode takes precedence over month/year.
-        if date_from or date_to:
+        if date_from or date_to or awaiting_refund or uncategorized:
             if date_from and date_to and date_from > date_to:
                 raise ValidationError({'date_from': "Must be on or before date_to."})
             if date_from:

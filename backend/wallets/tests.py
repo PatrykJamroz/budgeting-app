@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 from datetime import datetime, date as date_type
 from unittest.mock import patch, MagicMock
@@ -934,3 +935,100 @@ class WalletTransferTest(TestCase):
         transfer_rows = [t for t in res.data if t["transfer_ref"] is not None]
         self.assertEqual(len(transfer_rows), 1)
         self.assertEqual(transfer_rows[0]["peer_wallet"]["name"], "Savings")
+
+
+class CatchUpSupportTest(TestCase):
+    """Refund tracking, work-list filters and last_transaction_date."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="catchup", password="pass")
+        self.client = make_client(self.user)
+        self.wallet = Wallet.objects.create(
+            user=self.user, name="Main", currency="pln", initial_value=Decimal("0")
+        )
+        self.category = TransactionCategory.objects.create(
+            user=self.user, name="Returnables", icon="tag", color="#9333EA"
+        )
+        self.list_url = f"/api/wallets/{self.wallet.id}/transactions/"
+
+        def tx(note, amount, day, **extra):
+            return Transaction.objects.create(
+                wallet=self.wallet, created_by=self.user, note=note,
+                amount=Decimal(amount), currency="pln",
+                date=timezone.make_aware(datetime(2024, 1, day)), **extra,
+            )
+
+        self.open_refund = tx("Shoes, sent back", "-299.00", 5, category=self.category,
+                              refund_expected=Decimal("299"))
+        self.partly = tx("Tickets", "-480.00", 6, category=self.category,
+                         refund_expected=Decimal("360"), refund_received=Decimal("120"))
+        self.closed = tx("Jacket", "-200.00", 7, category=self.category,
+                         refund_expected=Decimal("200"), refund_received=Decimal("200"))
+        self.no_category = tx("Mystery", "-10.00", 8)
+
+    def _ids(self, response):
+        return {row["id"] for row in response.data}
+
+    def test_create_with_expected_refund(self):
+        response = self.client.post(self.list_url, {
+            "note": "Return", "amount": "-50.00", "currency": "pln",
+            "date": "2024-01-09", "refund_expected": "50.00",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Decimal(response.data["refund_expected"]), Decimal("50"))
+        self.assertEqual(Decimal(response.data["refund_received"]), Decimal("0"))
+
+    def test_received_more_than_expected_is_rejected(self):
+        url = f"/api/transactions/{self.open_refund.id}/"
+        response = self.client.patch(url, {"refund_received": "300.00"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("refund_received", response.data)
+
+    def test_negative_refund_is_rejected(self):
+        url = f"/api/transactions/{self.open_refund.id}/"
+        response = self.client.patch(url, {"refund_expected": "-1"}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_partial_patch_checks_against_stored_value(self):
+        url = f"/api/transactions/{self.partly.id}/"
+        response = self.client.patch(url, {"refund_received": "360"}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.partly.refresh_from_db()
+        self.assertEqual(self.partly.refund_received, Decimal("360"))
+
+    def test_awaiting_refund_lists_only_open_ones_across_months(self):
+        # The default month window would hide 2024 rows; the flag lifts it.
+        response = self.client.get(self.list_url, {"awaiting_refund": "true"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._ids(response), {str(self.open_refund.id), str(self.partly.id)})
+
+    def test_uncategorized_skips_transfers(self):
+        Transaction.objects.create(
+            wallet=self.wallet, created_by=self.user, note="To savings",
+            amount=Decimal("-100"), currency="pln",
+            date=timezone.make_aware(datetime(2024, 1, 9)), transfer_ref=uuid.uuid4(),
+        )
+        response = self.client.get(self.list_url, {"uncategorized": "1"})
+        self.assertEqual(self._ids(response), {str(self.no_category.id)})
+
+    def test_flag_combines_with_date_range(self):
+        response = self.client.get(self.list_url, {"awaiting_refund": "true", "date_from": "2024-01-06"})
+        self.assertEqual(self._ids(response), {str(self.partly.id)})
+
+    def test_bad_flag_is_400(self):
+        response = self.client.get(self.list_url, {"awaiting_refund": "maybe"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_last_transaction_date_ignores_future_rows(self):
+        Transaction.objects.create(
+            wallet=self.wallet, created_by=self.user, note="Planned",
+            amount=Decimal("-1"), currency="pln",
+            date=timezone.now() + timezone.timedelta(days=30),
+        )
+        response = self.client.get(f"/api/wallets/{self.wallet.id}/")
+        self.assertEqual(response.data["last_transaction_date"], "2024-01-08")
+
+    def test_last_transaction_date_is_none_for_empty_wallet(self):
+        empty = Wallet.objects.create(user=self.user, name="Empty", currency="pln", initial_value=Decimal("0"))
+        response = self.client.get(f"/api/wallets/{empty.id}/")
+        self.assertIsNone(response.data["last_transaction_date"])

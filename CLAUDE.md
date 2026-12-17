@@ -75,6 +75,14 @@ balance = initial_value + sum(transaction.amount for all transactions)
 
 `DELETE /api/wallets/{wallet_id}/` is a soft delete — sets `is_archived=True`, transactions are preserved. The wallet list excludes archived wallets; the wallet detail endpoint still returns them (so a direct link to an archived wallet keeps working).
 
+### Catch-up entry and expected refunds
+
+`/wallet/{id}/catch-up` is the fast way to log many days: one line per transaction, `<amount> <category> <note> #tags !` (parser in `frontend/lib/quickEntry.ts`; category by typed prefix, else the user's learned text rules, same whole-word matching as import). The date stays after each save. It opens on the day after the wallet's `last_transaction_date` (newest transaction up to now, on the wallet serializer).
+
+A transaction can carry money the user expects back: `refund_expected` and `refund_received` (decimals, default 0). It is open while `refund_received < refund_expected`; "not coming" closes it by setting `refund_expected = refund_received`. Money that comes back is logged as its own income transaction (same category), and the original's `refund_received` goes up.
+
+Wallets are the user's own choice. Do not tie them to banks or add per-bank reconciliation.
+
 ### Savings Goals
 
 - Per-wallet financial planning targets (e.g., "Wedding €500 by May 25")
@@ -89,7 +97,7 @@ All endpoints require JWT auth (`Authorization: Bearer <token>`). Access tokens 
 ```
 GET/POST   /api/wallets/
 GET/PATCH/DELETE  /api/wallets/{wallet_id}/            (DELETE = archive, see below)
-GET/POST   /api/wallets/{wallet_id}/transactions/?month=M&year=Y   (or date_from=&date_to=, unpaginated)
+GET/POST   /api/wallets/{wallet_id}/transactions/?month=M&year=Y   (or date_from=&date_to=, unpaginated; awaiting_refund=true / uncategorized=true drop the month default)
 GET/PATCH/DELETE  /api/wallets/{wallet_id}/transactions/{id}/
 GET/PATCH/DELETE  /api/transactions/{id}/
 GET        /api/wallets/{wallet_id}/export/            (CSV download; optional month=, year=, date_from=, date_to=)
