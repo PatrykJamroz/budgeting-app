@@ -1,31 +1,53 @@
 "use client";
 
+/**
+ * The wallet page: log and review in one place.
+ *
+ * Top: balance and the last entry. Then the quick entry line, which logs on
+ * the selected day and keeps that day after each save. Below, the selected
+ * day's month (or a custom range, or search results) grouped by day, with a
+ * side column for the calendar, money expected back, entries that need an
+ * update, the budget and goals.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import {
+  ArrowLeftRight, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Loader2, MoreHorizontal,
+  Upload, X,
+} from "lucide-react";
+import { toast } from "sonner";
 import { axiosInstance } from "@/api/axiosInstance";
+import { exportWalletCsv } from "@/api/exports";
+import { fetchTransferPeer } from "@/api/transfers";
 import ProtectedRoute from "@/components/ProtectedRoute";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowLeft, Plus, Edit, Trash2, TrendingUp, TrendingDown, Wallet as WalletIcon, Upload, BarChart3, Search, ArrowLeftRight, Download, Loader2, ListPlus } from "lucide-react";
-import { DynamicIcon } from "@/components/IconPicker";
 import { UserMenu } from "@/components/UserMenu";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { Wallet, Transaction, Category, Tag, SearchFilters, TransactionSearchResponse } from "@/models/wallets";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { QuickEntryLine } from "@/components/QuickEntryLine";
+import { MonthCalendar } from "@/components/MonthCalendar";
+import { DayGroupedList, dayOf, refundLeft } from "@/components/DayGroupedList";
 import { TransactionDialog, CategoryChange } from "@/components/TransactionDialog";
 import { ApplyToSimilarDialog } from "@/components/ApplyToSimilarDialog";
 import { CSVImportDialog } from "@/components/CSVImportDialog";
 import { WalletTransferDialog } from "@/components/WalletTransferDialog";
-import DateSelector from "@/components/DateSelector";
-import { formatCurrency } from "@/lib/currency";
 import { TransactionSearch } from "@/components/TransactionSearch";
 import { BudgetPanel } from "@/components/BudgetPanel";
 import { BudgetManagementDialog } from "@/components/BudgetManagementDialog";
 import { SavingsGoalsPanel } from "@/components/SavingsGoalsPanel";
 import { DeleteWalletDialog } from "@/components/DeleteWalletDialog";
 import { WalletDialog } from "@/components/WalletDialog";
-import { exportWalletCsv } from "@/api/exports";
-import { fetchTransferPeer } from "@/api/transfers";
-import { toast } from "sonner";
+import {
+  Category, ImportRule, SearchFilters, Tag, Transaction, TransactionSearchResponse, Wallet,
+} from "@/models/wallets";
+import { ParsedEntry } from "@/lib/quickEntry";
+import { formatCurrency } from "@/lib/currency";
+import {
+  addDays, dayLabel, daysBetween, formatDateForAPI, monthFirst, monthLast, MONTH_NAMES, parseTypedDate, shiftMonth,
+} from "@/lib/dates";
 
 type TransferEditValues = {
   from_wallet_id: string;
@@ -36,803 +58,825 @@ type TransferEditValues = {
   note: string;
 };
 
+const EMPTY_FILTERS: SearchFilters = { category: "", tag: "", date_from: "", date_to: "", min_amount: "", max_amount: "" };
+
 export default function WalletPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const walletId = params.id;
+  const today = formatDateForAPI(new Date());
+
+  // Data
   const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [wallets, setWallets] = useState<Wallet[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [wallets, setWallets] = useState<Wallet[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [dialogOpen, setDialogOpen] = useState<boolean>(false);
-  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
-  const [keepDialogOpen, setKeepDialogOpen] = useState<boolean>(false);
-  const [importDialogOpen, setImportDialogOpen] = useState<boolean>(false);
+  const [rules, setRules] = useState<ImportRule[]>([]);
+  const [periodTxs, setPeriodTxs] = useState<Transaction[]>([]);
+  const [openRefunds, setOpenRefunds] = useState<Transaction[]>([]);
+  const [uncategorized, setUncategorized] = useState<Transaction[]>([]);
+  const [loadError, setLoadError] = useState(false);
+
+  // Where we are: the selected day (entry date + month shown), or a custom range.
+  const [selected, setSelected] = useState<string | null>(null);
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [rangeDraft, setRangeDraft] = useState({ from: "", to: "" });
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [dateText, setDateText] = useState<string | null>(null);
+
+  // Entry line
+  const [draft, setDraft] = useState("");
+  const [expectBack, setExpectBack] = useState(false);
+  const [linkTo, setLinkTo] = useState<Transaction | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [lastSavedId, setLastSavedId] = useState<string | null>(null);
+  const entryRef = useRef<HTMLInputElement>(null);
+
+  // Search (all time, paginated)
+  const [searchActive, setSearchActive] = useState(false);
+  const [searchResults, setSearchResults] = useState<Transaction[]>([]);
+  const [searchCursor, setSearchCursor] = useState<string | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const searchRef = useRef<{ query: string; filters: SearchFilters }>({ query: "", filters: EMPTY_FILTERS });
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  // Dialogs
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<Transaction | null>(null);
+  const [keepDialogOpen, setKeepDialogOpen] = useState(false);
+  const [similarOffer, setSimilarOffer] = useState<CategoryChange | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [budgetDialogOpen, setBudgetDialogOpen] = useState(false);
   const [budgetPanelKey, setBudgetPanelKey] = useState(0);
-  const [transferDialogOpen, setTransferDialogOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState<Transaction | null>(null);
   const [editTransferValues, setEditTransferValues] = useState<TransferEditValues | null>(null);
-  // Id of the transfer row whose peer leg is currently being fetched.
   const [loadingTransferId, setLoadingTransferId] = useState<string | null>(null);
   const [deleteWalletOpen, setDeleteWalletOpen] = useState(false);
   const [editWalletOpen, setEditWalletOpen] = useState(false);
 
-  // Search mode
-  const [searchMode, setSearchMode] = useState(false);
-  const [searchTransactions, setSearchTransactions] = useState<Transaction[]>([]);
-  const [searchCursor, setSearchCursor] = useState<string | null>(null);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const searchParamsRef = useRef<{ query: string; filters: SearchFilters }>({
-    query: "",
-    filters: { category: "", tag: "", date_from: "", date_to: "", min_amount: "", max_amount: "" },
-  });
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  // ---- loading -------------------------------------------------------------
 
-  const router = useRouter();
-  const params = useParams<{ id: string }>();
-  const searchParams = useSearchParams();
+  const fetchWallet = useCallback(async () => {
+    const res = await axiosInstance.get<Wallet>(`wallets/${walletId}/`);
+    setWallet(res.data);
+    return res.data;
+  }, [walletId]);
+  const fetchCategories = useCallback(async () => {
+    setCategories((await axiosInstance.get<Category[]>("wallets/categories/")).data);
+  }, []);
+  const fetchTags = useCallback(async () => {
+    setTags((await axiosInstance.get<Tag[]>("wallets/tags/")).data);
+  }, []);
+  const fetchWorkLists = useCallback(async () => {
+    const [refunds, uncat] = await Promise.all([
+      axiosInstance.get<Transaction[]>(`wallets/${walletId}/transactions/?awaiting_refund=true`),
+      axiosInstance.get<Transaction[]>(`wallets/${walletId}/transactions/?uncategorized=true`),
+    ]);
+    setOpenRefunds(refunds.data);
+    setUncategorized(uncat.data);
+  }, [walletId]);
 
-  // Month filtering
-  const currentDate = new Date();
-  const month = searchParams.get('month') || String(currentDate.getMonth() + 1).padStart(2, '0');
-  const year = searchParams.get('year') || String(currentDate.getFullYear());
+  const periodFrom = range ? range.from : selected ? monthFirst(selected) : null;
+  const periodTo = range ? range.to : selected ? monthLast(selected) : null;
+  const fetchPeriod = useCallback(async () => {
+    if (!periodFrom || !periodTo) return;
+    const res = await axiosInstance.get<Transaction[]>(
+      `wallets/${walletId}/transactions/?date_from=${periodFrom}&date_to=${periodTo}`
+    );
+    setPeriodTxs(res.data);
+  }, [walletId, periodFrom, periodTo]);
 
-  // Date range filtering (alternative to month view)
-  const dateFrom = searchParams.get('date_from') || '';
-  const dateTo = searchParams.get('date_to') || '';
-  const isDateRangeMode = Boolean(dateFrom && dateTo);
+  // First load. Opens on the day after the last entry, so catching up starts
+  // where logging stopped (that is today when the wallet is up to date).
+  useEffect(() => {
+    (async () => {
+      try {
+        const [w] = await Promise.all([
+          fetchWallet(),
+          fetchCategories(),
+          fetchTags(),
+          axiosInstance.get<Wallet[]>("wallets/").then((r) => setWallets(r.data)),
+          axiosInstance.get<ImportRule[]>("wallets/import-rules/").then((r) => setRules(r.data)),
+          fetchWorkLists(),
+        ]);
+        const start = w.last_transaction_date ? addDays(w.last_transaction_date, 1) : today;
+        setSelected(start > today ? today : start);
+      } catch (error) {
+        console.error("Failed to load the wallet:", error);
+        setLoadError(true);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walletId]);
 
-  async function fetchWallet() {
-    try {
-      const response = await axiosInstance.get<Wallet>(`wallets/${params.id}/`);
-      setWallet(response.data);
-    } catch (error) {
-      console.error("Failed to fetch wallet:", error);
-    }
-  }
+  useEffect(() => {
+    fetchPeriod().catch((error) => console.error("Failed to load transactions:", error));
+  }, [fetchPeriod]);
 
-  async function fetchTransactions() {
-    try {
-      const response = await axiosInstance.get<Transaction[]>(
-        `wallets/${params.id}/transactions/?month=${month}&year=${year}`
-      );
-      setTransactions(response.data);
-    } catch (error) {
-      console.error("Failed to fetch transactions:", error);
-    }
-  }
-
-  // Custom date-range mode uses the same unpaginated listing endpoint as month
-  // mode (not the cursor-paginated search endpoint), so the summary cards add up
-  // over the complete range rather than over the first page.
-  async function fetchTransactionsByDateRange(from: string, to: string) {
-    try {
-      const response = await axiosInstance.get<Transaction[]>(
-        `wallets/${params.id}/transactions/?date_from=${encodeURIComponent(from)}&date_to=${encodeURIComponent(to)}`
-      );
-      setTransactions(response.data);
-    } catch (error) {
-      console.error("Failed to fetch transactions by date range:", error);
-    }
-  }
-
-  async function fetchCategories() {
-    try {
-      const response = await axiosInstance.get<Category[]>(`wallets/categories/`);
-      setCategories(response.data);
-    } catch (error) {
-      console.error("Failed to fetch categories:", error);
-    }
-  }
-
-  async function fetchTags() {
-    try {
-      const response = await axiosInstance.get<Tag[]>(`wallets/tags/`);
-      setTags(response.data);
-    } catch (error) {
-      console.error("Failed to fetch tags:", error);
-    }
-  }
-
-  async function fetchWallets() {
-    try {
-      const response = await axiosInstance.get<Wallet[]>("wallets/");
-      setWallets(response.data);
-    } catch (error) {
-      console.error("Failed to fetch wallets:", error);
-    }
-  }
-
-  async function loadData(silent = false) {
-    if (!silent) setIsLoading(true);
-    if (isDateRangeMode) {
-      await Promise.all([fetchWallet(), fetchTransactionsByDateRange(dateFrom, dateTo), fetchWallets()]);
-    } else {
-      await Promise.all([fetchWallet(), fetchTransactions(), fetchWallets()]);
-    }
-    if (!silent) setIsLoading(false);
-  }
-
-  function buildSearchUrl(query: string, filters: SearchFilters, cursor?: string | null): string {
-    const p = new URLSearchParams();
-    if (query) p.set("search", query);
-    if (filters.category) p.set("category", filters.category);
-    if (filters.tag) p.set("tag", filters.tag);
-    if (filters.date_from) p.set("date_from", filters.date_from);
-    if (filters.date_to) p.set("date_to", filters.date_to);
-    if (filters.min_amount) p.set("min_amount", filters.min_amount);
-    if (filters.max_amount) p.set("max_amount", filters.max_amount);
-    if (cursor) p.set("cursor", cursor);
-    return `wallets/${params.id}/transactions/search/?${p.toString()}`;
-  }
-
-  function extractCursor(nextUrl: string | null): string | null {
-    if (!nextUrl) return null;
-    try {
-      return new URL(nextUrl).searchParams.get("cursor");
-    } catch {
-      return null;
-    }
-  }
-
-  async function fetchSearchResults(query: string, filters: SearchFilters) {
-    searchParamsRef.current = { query, filters };
+  const refreshSearch = useCallback(async () => {
+    const { query, filters } = searchRef.current;
     setSearchLoading(true);
     try {
-      const response = await axiosInstance.get<TransactionSearchResponse>(
-        buildSearchUrl(query, filters)
-      );
-      setSearchTransactions(response.data.results);
-      setSearchCursor(extractCursor(response.data.next));
-    } catch (error) {
-      console.error("Failed to fetch search results:", error);
+      const res = await axiosInstance.get<TransactionSearchResponse>(searchUrl(walletId, query, filters));
+      setSearchResults(res.data.results);
+      setSearchCursor(cursorOf(res.data.next));
     } finally {
       setSearchLoading(false);
     }
+  }, [walletId]);
+
+  async function refreshAll() {
+    try {
+      await Promise.all([fetchPeriod(), fetchWorkLists(), fetchWallet(), searchActive ? refreshSearch() : null]);
+      setBudgetPanelKey((k) => k + 1);
+    } catch (error) {
+      console.error("Failed to refresh:", error);
+    }
   }
 
-  async function loadMoreSearchResults() {
+  // ---- search --------------------------------------------------------------
+
+  async function onSearch(query: string, filters: SearchFilters) {
+    const active = Boolean(query.trim()) || Object.values(filters).some(Boolean);
+    searchRef.current = { query, filters };
+    setSearchActive(active);
+    if (!active) {
+      setSearchResults([]);
+      setSearchCursor(null);
+      return;
+    }
+    try {
+      await refreshSearch();
+    } catch (error) {
+      console.error("Search failed:", error);
+    }
+  }
+
+  async function loadMoreSearch() {
     if (searchLoading || !searchCursor) return;
     setSearchLoading(true);
     try {
-      const { query, filters } = searchParamsRef.current;
-      const response = await axiosInstance.get<TransactionSearchResponse>(
-        buildSearchUrl(query, filters, searchCursor)
-      );
-      setSearchTransactions((prev) => [...prev, ...response.data.results]);
-      setSearchCursor(extractCursor(response.data.next));
+      const { query, filters } = searchRef.current;
+      const res = await axiosInstance.get<TransactionSearchResponse>(searchUrl(walletId, query, filters, searchCursor));
+      setSearchResults((prev) => [...prev, ...res.data.results]);
+      setSearchCursor(cursorOf(res.data.next));
     } catch (error) {
-      console.error("Failed to load more search results:", error);
+      console.error("Failed to load more results:", error);
     } finally {
       setSearchLoading(false);
     }
   }
 
-  // Fetch categories and tags once on mount (they don't change with month/year)
   useEffect(() => {
-    if (params.id) {
-      fetchCategories();
-      fetchTags();
-    }
-  }, [params.id]);
-
-  // ?import=1 (the catch-up screen's "Import a bank export") opens the CSV import.
-  useEffect(() => {
-    if (searchParams.get('import') === '1') setImportDialogOpen(true);
-  }, [searchParams]);
-
-  // Fetch wallet and transactions when month/year changes
-  useEffect(() => {
-    if (params.id) {
-      loadData();
-    }
-  }, [params.id, month, year, dateFrom, dateTo, isDateRangeMode]);
-
-  // IntersectionObserver for infinite scroll in search mode
-  useEffect(() => {
-    if (!searchMode) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          loadMoreSearchResults();
-        }
-      },
-      { threshold: 0.1 }
-    );
+    if (!searchActive) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) loadMoreSearch();
+    }, { threshold: 0.1 });
     if (sentinelRef.current) observer.observe(sentinelRef.current);
     return () => observer.disconnect();
-  }, [searchMode, searchCursor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchActive, searchCursor]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleDeleteTransaction(transactionId: string) {
-    if (!confirm("Are you sure you want to delete this transaction?")) {
-      return;
-    }
-    try {
-      await axiosInstance.delete(`transactions/${transactionId}/`);
-      toast.success("Transaction deleted");
-      if (searchMode) {
-        const { query, filters } = searchParamsRef.current;
-        await fetchSearchResults(query, filters);
-      } else {
-        await loadData();
+  // ---- navigation ----------------------------------------------------------
+
+  const byDay = useMemo(() => {
+    const map: Record<string, Transaction[]> = {};
+    for (const tx of periodTxs) (map[dayOf(tx)] ??= []).push(tx);
+    return map;
+  }, [periodTxs]);
+
+  function goTo(day: string) {
+    setSelected(day > today ? today : day);
+    setDateText(null);
+    setRange(null);
+  }
+
+  function commitTypedDate() {
+    if (dateText === null || !selected) return;
+    const parsed = parseTypedDate(dateText, selected.slice(0, 4));
+    if (parsed) goTo(parsed);
+    else setDateText(null);
+  }
+
+  // ---- writing -------------------------------------------------------------
+
+  async function tagIdsFor(names: string[]): Promise<string[]> {
+    const ids: string[] = [];
+    let created = false;
+    for (const name of names) {
+      const found = tags.find((t) => t.name.toLowerCase() === name.toLowerCase());
+      if (found) ids.push(found.id);
+      else {
+        ids.push((await axiosInstance.post<Tag>("wallets/tags/", { name })).data.id);
+        created = true;
       }
+    }
+    if (created) fetchTags();
+    return ids;
+  }
+
+  async function save(parsed: ParsedEntry) {
+    if (!wallet || !selected || parsed.amount === null || saving) return;
+    setSaving(true);
+    try {
+      const link = linkTo;
+      // Money back is always income, whether or not the user typed "+".
+      const amount = link ? Math.abs(parsed.amount) : parsed.amount;
+      const back = !link && amount < 0 && (parsed.expectBack || expectBack);
+      const note = parsed.note || (link ? `Refund: ${link.note}` : amount > 0 ? "Income" : "Expense");
+      const created = (
+        await axiosInstance.post<Transaction>(`wallets/${walletId}/transactions/`, {
+          note: note.slice(0, 100),
+          amount: amount.toFixed(2),
+          currency: wallet.currency,
+          date: selected,
+          category_id: parsed.categoryId ?? (link ? link.category?.id ?? null : null),
+          tag_ids: await tagIdsFor(parsed.tagNames),
+          refund_expected: back ? Math.abs(amount).toFixed(2) : "0",
+        })
+      ).data;
+
+      let previousReceived: string | null = null;
+      if (link) {
+        previousReceived = link.refund_received;
+        const received = Math.min(Number(link.refund_expected), Number(link.refund_received) + amount);
+        await axiosInstance.patch(`transactions/${link.id}/`, { refund_received: received.toFixed(2) });
+      }
+
+      setDraft("");
+      setExpectBack(false);
+      setLinkTo(null);
+      setLastSavedId(created.id);
+      await refreshAll();
+      entryRef.current?.focus();
+
+      toast.success(
+        link
+          ? `Logged ${formatCurrency(amount, wallet.currency)} back for ${link.note}.`
+          : `Saved ${formatCurrency(amount, wallet.currency)} on ${dayLabel(selected)}.`,
+        {
+          action: {
+            label: "Undo",
+            onClick: async () => {
+              await axiosInstance.delete(`transactions/${created.id}/`);
+              if (link && previousReceived !== null) {
+                await axiosInstance.patch(`transactions/${link.id}/`, { refund_received: previousReceived });
+              }
+              await refreshAll();
+            },
+          },
+        }
+      );
     } catch (error) {
-      console.error("Failed to delete transaction:", error);
-      toast.error("Failed to delete transaction");
+      console.error("Failed to save:", error);
+      toast.error("Could not save. Check the amount and try again.");
+    } finally {
+      setSaving(false);
     }
   }
 
-  function handleAddTransfer() {
-    setEditingTransfer(null);
-    setEditTransferValues(null);
-    setTransferDialogOpen(true);
+  async function remove(tx: Transaction) {
+    try {
+      await axiosInstance.delete(`transactions/${tx.id}/`);
+      await refreshAll();
+      toast(`Deleted ${tx.note}.`, {
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            await axiosInstance.post(`wallets/${walletId}/transactions/`, {
+              note: tx.note,
+              amount: tx.amount,
+              currency: tx.currency,
+              date: dayOf(tx),
+              category_id: tx.category?.id ?? null,
+              tag_ids: tx.tags.map((t) => t.id),
+              refund_expected: tx.refund_expected,
+              refund_received: tx.refund_received,
+            });
+            await refreshAll();
+          },
+        },
+      });
+    } catch (error) {
+      console.error("Failed to delete:", error);
+      toast.error("Could not delete the transaction.");
+    }
+  }
+
+  async function settleRefund(tx: Transaction, how: "all" | "none") {
+    if (!wallet || !selected) return;
+    try {
+      if (how === "all") {
+        const left = refundLeft(tx);
+        await axiosInstance.post(`wallets/${walletId}/transactions/`, {
+          note: `Refund: ${tx.note}`.slice(0, 100),
+          amount: left.toFixed(2),
+          currency: wallet.currency,
+          date: selected,
+          category_id: tx.category?.id ?? null,
+          tag_ids: [],
+        });
+        await axiosInstance.patch(`transactions/${tx.id}/`, { refund_received: tx.refund_expected });
+        toast.success(`Logged ${formatCurrency(left, wallet.currency)} back on ${dayLabel(selected)}.`);
+      } else {
+        await axiosInstance.patch(`transactions/${tx.id}/`, { refund_expected: tx.refund_received });
+        toast(`Closed ${tx.note}. No money is expected back.`);
+      }
+      await refreshAll();
+    } catch (error) {
+      console.error("Failed to update the refund:", error);
+      toast.error("Could not update the refund.");
+    }
   }
 
   /**
-   * Opens the transfer dialog for an existing transfer.
-   *
-   * A transfer is two rows: the negative leg is the sending ("from") side, the
-   * positive leg is the receiving ("to") side. The clicked row can be either
-   * one, and it only knows its own amount — so the peer leg is loaded to get
-   * the real other amount instead of mirroring this row's amount, which would
-   * rewrite a cross-currency transfer at a 1:1 rate. That fetch is why the row's
-   * edit button shows a pending state and rejects re-entry while it is in flight.
+   * Opens the transfer dialog for an existing transfer. A transfer is two
+   * rows, and the clicked row only knows its own amount, so the peer leg is
+   * loaded to get the real other amount (a cross-currency transfer would
+   * otherwise be rewritten at 1:1).
    */
-  async function handleEditTransfer(transaction: Transaction) {
-    if (loadingTransferId) return;
-
-    const peerWallet = transaction.peer_wallet;
-    if (!transaction.transfer_ref || !peerWallet) {
+  async function editTransfer(tx: Transaction) {
+    if (loadingTransferId || !wallet) return;
+    const peerWallet = tx.peer_wallet;
+    if (!tx.transfer_ref || !peerWallet) {
       toast.error("This transfer is missing its other side.");
       return;
     }
-
-    setLoadingTransferId(transaction.id);
+    setLoadingTransferId(tx.id);
     try {
       let peer: Transaction | null = null;
       try {
-        peer = await fetchTransferPeer(peerWallet.id, transaction.transfer_ref, transaction.date);
+        peer = await fetchTransferPeer(peerWallet.id, tx.transfer_ref, tx.date);
       } catch (error) {
         console.error("Failed to load the other side of the transfer:", error);
       }
-
-      const isOutgoing = Number(transaction.amount) < 0;
+      const outgoing = Number(tx.amount) < 0;
       let fromAmount: number;
       let toAmount: number;
-
       if (peer) {
-        const outgoingLeg = isOutgoing ? transaction : peer;
-        const incomingLeg = isOutgoing ? peer : transaction;
-        fromAmount = Math.abs(Number(outgoingLeg.amount));
-        toAmount = Math.abs(Number(incomingLeg.amount));
-      } else if (peerWallet.currency === wallet?.currency) {
-        // Same-currency transfers have equal legs, so the visible row is enough.
-        fromAmount = Math.abs(Number(transaction.amount));
+        fromAmount = Math.abs(Number((outgoing ? tx : peer).amount));
+        toAmount = Math.abs(Number((outgoing ? peer : tx).amount));
+      } else if (peerWallet.currency === wallet.currency) {
+        fromAmount = Math.abs(Number(tx.amount));
         toAmount = fromAmount;
       } else {
         toast.error("Could not load the other side of this transfer.");
         return;
       }
-
-      setEditingTransfer(transaction);
+      setEditingTransfer(tx);
       setEditTransferValues({
-        from_wallet_id: isOutgoing ? params.id : peerWallet.id,
-        to_wallet_id: isOutgoing ? peerWallet.id : params.id,
+        from_wallet_id: outgoing ? walletId : peerWallet.id,
+        to_wallet_id: outgoing ? peerWallet.id : walletId,
         from_amount: fromAmount,
         to_amount: toAmount,
-        date: transaction.date,
-        note: transaction.note,
+        date: tx.date,
+        note: tx.note,
       });
-      setTransferDialogOpen(true);
+      setTransferOpen(true);
     } finally {
       setLoadingTransferId(null);
     }
   }
 
-  function handleEditTransaction(transaction: Transaction) {
-    setEditingTransaction(transaction);
-    setDialogOpen(true);
-  }
+  // ---- render --------------------------------------------------------------
 
-  function handleAddTransaction() {
-    setEditingTransaction(null);
-    setDialogOpen(true);
-  }
-
-  // "Do the same for similar transactions?" after an edit changes a category.
-  // Held here, not in TransactionDialog, because saving reloads the page
-  // data and the loading screen unmounts everything below it.
-  const [similarOffer, setSimilarOffer] = useState<CategoryChange | null>(null);
-
-  function handleDialogClose() {
-    setDialogOpen(false);
-    setEditingTransaction(null);
-    setKeepDialogOpen(false);
-  }
-
-  async function handleTransactionSaved() {
-    if (searchMode) {
-      const { query, filters } = searchParamsRef.current;
-      await fetchSearchResults(query, filters);
-    } else {
-      await loadData(keepDialogOpen);
-    }
-  }
-
-  function handleImportDialogClose() {
-    setImportDialogOpen(false);
-  }
-
-  async function handleImportComplete() {
-    toast.success("Import complete");
-    await loadData(true);
-    fetchCategories();
-    fetchTags();
-  }
-
-  function handleBudgetChanged() {
-    setBudgetPanelKey((k) => k + 1);
-  }
-
-  function handleEnterSearchMode() {
-    searchParamsRef.current = { query: "", filters: { category: "", tag: "", date_from: "", date_to: "", min_amount: "", max_amount: "" } };
-    setSearchMode(true);
-    fetchSearchResults("", searchParamsRef.current.filters);
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  function handleDateChange(params: { month?: string; year?: string; date_from?: string; date_to?: string }) {
-    // The DateSelector component handles URL updates via router.push
-    // This callback is for any additional state updates if needed
-    // Currently, the page will auto-refetch due to month/year/date_from/date_to in useEffect deps
-  }
-
-  function handleExitSearchMode() {
-    setSearchMode(false);
-    setSearchTransactions([]);
-    setSearchCursor(null);
-  }
-
-  if (isLoading) {
+  if (loadError) {
     return (
       <ProtectedRoute>
-        <div className="min-h-screen flex items-center justify-center">
-          <p className="text-gray-500">Loading wallet...</p>
+        <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F5F4EF]">
+          <p className="text-sm text-muted-foreground">Could not load this wallet.</p>
+          <Button variant="outline" onClick={() => window.location.reload()}>Try again</Button>
         </div>
       </ProtectedRoute>
     );
   }
 
-  if (!wallet) {
+  if (!wallet || !selected || !periodFrom || !periodTo) {
     return (
       <ProtectedRoute>
-        <div className="min-h-screen flex items-center justify-center">
-          <p className="text-gray-500">Wallet not found</p>
+        <div className="flex min-h-screen items-center justify-center bg-[#F5F4EF]">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       </ProtectedRoute>
     );
   }
 
-  // With signed amounts: positive = income, negative = expense
-  const incomeTotal = transactions
-    .filter(t => Number(t.amount) > 0)
-    .reduce((sum, t) => sum + Number(t.amount), 0);
-
-  const expenseTotal = transactions
-    .filter(t => Number(t.amount) < 0)
-    .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
-
-  function getDisplayLabel(): string {
-    if (isDateRangeMode && dateFrom && dateTo) {
-      const from = new Date(dateFrom).toLocaleDateString("default", { month: "short", day: "numeric", year: "numeric" });
-      const to = new Date(dateTo).toLocaleDateString("default", { month: "short", day: "numeric", year: "numeric" });
-      return `${from} – ${to}`;
-    }
-    const monthName = new Date(parseInt(year), parseInt(month) - 1).toLocaleString("default", { month: "long", year: "numeric" });
-    return monthName;
-  }
+  const last = wallet.last_transaction_date;
+  const income = periodTxs.reduce((s, tx) => s + Math.max(0, Number(tx.amount)), 0);
+  const expenses = periodTxs.reduce((s, tx) => s + Math.min(0, Number(tx.amount)), 0);
+  const refundTotal = openRefunds.reduce((s, tx) => s + refundLeft(tx), 0);
+  const periodTitle = range
+    ? `${dayLabel(range.from)}.${range.from.slice(0, 4)} – ${dayLabel(range.to)}.${range.to.slice(0, 4)}`
+    : `${MONTH_NAMES[Number(selected.slice(5, 7)) - 1]} ${selected.slice(0, 4)}`;
+  const listTo = periodTo > today ? today : periodTo;
+  const month = Number(selected.slice(5, 7));
+  const year = Number(selected.slice(0, 4));
 
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-gray-50">
-        <header className="bg-white shadow-sm">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <div className="flex justify-between items-center mb-4">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => router.push("/dashboard")}
-              >
-                <ArrowLeft className="mr-2 h-4 w-4" /> Back to Dashboard
+      <div className="min-h-screen bg-[#F5F4EF] text-sm text-foreground">
+        {/* Top bar */}
+        <header className="border-b bg-white">
+          <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="font-semibold">
+                  {wallet.name} · {wallet.currency.toUpperCase()} <ChevronDown className="ml-1 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuLabel>Wallets</DropdownMenuLabel>
+                {wallets.map((w) => (
+                  <DropdownMenuItem key={w.id} onSelect={() => router.push(`/wallet/${w.id}`)}>
+                    <span className={w.id === walletId ? "font-semibold" : ""}>{w.name}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{w.currency.toUpperCase()}</span>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => router.push("/dashboard")}>All wallets</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <div className="min-w-0 flex-[1_1_320px]">
+              <TransactionSearch categories={categories} tags={tags} onSearch={onSearch} />
+            </div>
+
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => router.push(`/wallet/${walletId}/metrics`)}>
+                <BarChart3 className="mr-1.5 h-4 w-4" /> Metrics
               </Button>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => router.push(`/wallet/${params.id}/catch-up`)}
-                >
-                  <ListPlus className="mr-2 h-4 w-4" /> Catch up
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => router.push(`/wallet/${params.id}/metrics`)}
-                >
-                  <BarChart3 className="mr-2 h-4 w-4" /> View metrics
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setEditWalletOpen(true)}
-                >
-                  <Edit className="mr-2 h-4 w-4" /> Edit Wallet
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-                  onClick={() => setDeleteWalletOpen(true)}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete Wallet
-                </Button>
-                <UserMenu />
-              </div>
-            </div>
-            <div className="flex justify-between items-center">
-              <div>
-                <h1 className="text-3xl font-bold text-gray-900">{wallet.name}</h1>
-                <p className="text-sm text-gray-500">Currency: {wallet.currency.toUpperCase()}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm text-gray-500">Current Balance</p>
-                <p className={`text-3xl font-bold ${Number(wallet.balance) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                  {formatCurrency(wallet.balance, wallet.currency)}
-                </p>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="grid gap-6 md:grid-cols-4 mb-8">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Initial Value</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{formatCurrency(wallet.initial_value, wallet.currency)}</div>
-                <p className="text-xs text-muted-foreground">Starting balance</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Income</CardTitle>
-                <TrendingUp className="h-4 w-4 text-green-600" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-green-600">{formatCurrency(incomeTotal, wallet.currency)}</div>
-                <p className="text-xs text-muted-foreground">
-                  {transactions.filter(t => Number(t.amount) > 0).length} transactions
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Expenses</CardTitle>
-                <TrendingDown className="h-4 w-4 text-red-600" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-red-600">{formatCurrency(expenseTotal, wallet.currency)}</div>
-                <p className="text-xs text-muted-foreground">
-                  {transactions.filter(t => Number(t.amount) < 0).length} transactions
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Balance</CardTitle>
-                <WalletIcon className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className={`text-2xl font-bold ${incomeTotal - expenseTotal >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                  {formatCurrency(incomeTotal - expenseTotal, wallet.currency)}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {searchMode ? "All transactions" : getDisplayLabel()}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="mb-6 flex items-center gap-4">
-            {searchMode ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleExitSearchMode}
-                >
-                  <ArrowLeft className="mr-2 h-4 w-4" /> Month view
-                </Button>
-                <TransactionSearch
-                  categories={categories}
-                  tags={tags}
-                  onSearch={fetchSearchResults}
-                />
-              </>
-            ) : (
-              <>
-                <DateSelector onDateChange={handleDateChange} />
-                <Button variant="outline" size="sm" onClick={handleEnterSearchMode}>
-                  <Search className="mr-2 h-4 w-4" /> Search all transactions
-                </Button>
-              </>
-            )}
-          </div>
-
-          {!searchMode && !isDateRangeMode && (
-            <BudgetPanel
-              key={budgetPanelKey}
-              walletId={params.id}
-              month={parseInt(month)}
-              year={parseInt(year)}
-              currency={wallet.currency}
-              onManageClick={() => setBudgetDialogOpen(true)}
-            />
-          )}
-
-          {!searchMode && !isDateRangeMode && (
-            <SavingsGoalsPanel walletId={params.id} walletCurrency={wallet.currency} />
-          )}
-
-          <Card>
-            <CardHeader>
-              <div className="flex justify-between items-center">
-                <div>
-                  <CardTitle>
-                    {searchMode
-                      ? "All transactions"
-                      : `Transactions for ${getDisplayLabel()}`}
-                  </CardTitle>
-                  <CardDescription>
-                    {searchMode ? "Showing search results across all time" : "Manage your income and expenses"}
-                  </CardDescription>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={async () => {
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon" className="h-9 w-9" aria-label="Wallet actions">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuItem onSelect={() => setEditWalletOpen(true)}>Edit wallet and starting value</DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={async () => {
                       try {
-                        await exportWalletCsv(params.id as string);
+                        await exportWalletCsv(walletId);
                         toast.success("Export downloaded");
                       } catch {
                         toast.error("Export failed");
                       }
                     }}
                   >
-                    <Download className="mr-2 h-4 w-4" />
                     Export CSV
-                  </Button>
-                  <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
-                    <Upload className="mr-2 h-4 w-4" />
-                    Import CSV
-                  </Button>
-                  <Button variant="outline" onClick={handleAddTransfer}>
-                    <ArrowLeftRight className="mr-2 h-4 w-4" />
-                    Transfer
-                  </Button>
-                  <Button onClick={handleAddTransaction}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Transaction
-                  </Button>
-                </div>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => router.push("/settings")}>Recurring transactions</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="text-red-600 focus:text-red-700" onSelect={() => setDeleteWalletOpen(true)}>
+                    Delete wallet
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <UserMenu />
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto flex max-w-[1360px] flex-col gap-4 px-4 pb-12 pt-5 sm:px-6">
+          {/* Balance + last entry */}
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="text-xs text-muted-foreground">Balance today</div>
+              <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
+                {formatCurrency(wallet.balance, wallet.currency)}
               </div>
-            </CardHeader>
-            <CardContent>
-              {(() => {
-                const displayedTransactions = searchMode ? searchTransactions : transactions;
-                if (!searchMode && displayedTransactions.length === 0) {
-                  return (
-                    <div className="text-center py-12">
-                      <p className="text-gray-500 mb-4">No transactions yet</p>
-                      <Button onClick={handleAddTransaction}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Add Your First Transaction
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="text-right text-[13px] text-muted-foreground">
+                {last ? (
+                  <>
+                    Last entry <strong className="text-foreground">{dayLabel(last)}.{last.slice(0, 4)}</strong>
+                    <br />
+                    <span className="text-xs">
+                      {daysBetween(last, today) === 0 ? "today" : `${daysBetween(last, today)} days ago`}
+                    </span>
+                  </>
+                ) : (
+                  "No entries yet"
+                )}
+              </div>
+              {last && addDays(last, 1) <= today && (
+                <Button variant="outline" className="border-foreground" onClick={() => goTo(addDays(last, 1))}>
+                  Continue after it →
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Entry */}
+          <section className="flex flex-col gap-3 rounded-2xl border bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="icon" aria-label="Earlier day" onClick={() => goTo(addDays(selected, -1))}>
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <div className="flex h-9 items-center gap-2 rounded-lg bg-muted px-3 font-semibold">
+                <CalendarDays className="h-4 w-4 text-muted-foreground" />
+                <span>{dayLabel(selected).slice(0, 3)}</span>
+                <label htmlFor="entry-date" className="sr-only">Date, as day.month</label>
+                <input
+                  id="entry-date"
+                  value={dateText ?? `${selected.slice(8, 10)}.${selected.slice(5, 7)}.${selected.slice(0, 4)}`}
+                  onChange={(e) => setDateText(e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                  onBlur={commitTypedDate}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitTypedDate();
+                      entryRef.current?.focus();
+                    } else if (e.key === "Escape") setDateText(null);
+                  }}
+                  className="h-7 w-28 rounded-md border bg-white px-2 font-mono text-sm"
+                />
+              </div>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Later day"
+                disabled={selected >= today}
+                onClick={() => goTo(addDays(selected, 1))}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+              <Button variant="outline" size="sm" className="h-9" onClick={() => goTo(today)} disabled={selected === today}>
+                Today
+              </Button>
+              <span className="ml-auto text-xs text-muted-foreground">
+                The date stays after each save. Type <span className="font-mono">14.11</span> to jump.
+              </span>
+            </div>
+            <QuickEntryLine
+              ref={entryRef}
+              draft={draft}
+              onDraftChange={setDraft}
+              categories={categories}
+              tags={tags}
+              rules={rules}
+              currency={wallet.currency}
+              expectBack={expectBack}
+              onExpectBackChange={setExpectBack}
+              linkLabel={linkTo ? linkTo.note : null}
+              onCancelLink={() => {
+                setLinkTo(null);
+                setDraft("");
+              }}
+              saving={saving}
+              onSave={save}
+              onDetails={() => {
+                setEditing(null);
+                setDialogOpen(true);
+              }}
+            />
+          </section>
+
+          <div className="flex flex-wrap items-start gap-5">
+            {/* Transactions */}
+            <section className="min-w-0 flex-[999_1_600px] overflow-hidden rounded-2xl border bg-white">
+              {searchActive ? (
+                <div className="flex items-center gap-3 border-b px-4 py-3 sm:px-5">
+                  <h2 className="text-base font-bold">Search results</h2>
+                  <span className="text-xs text-muted-foreground">all dates, newest first</span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 sm:px-5">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8"
+                      aria-label="Previous month"
+                      onClick={() => goTo(shiftMonth(range ? range.from : selected, -1))}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <h2 className="min-w-[150px] text-center text-base font-bold">{periodTitle}</h2>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8"
+                      aria-label="Next month"
+                      disabled={!range && selected.slice(0, 7) >= today.slice(0, 7)}
+                      onClick={() => goTo(shiftMonth(range ? range.from : selected, 1))}
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                    <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" size="sm" className="h-8">
+                          Custom range <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-72">
+                        <form
+                          className="flex flex-col gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (rangeDraft.from && rangeDraft.to && rangeDraft.from <= rangeDraft.to) {
+                              setRange({ ...rangeDraft });
+                              setRangeOpen(false);
+                            }
+                          }}
+                        >
+                          <label className="text-xs font-medium" htmlFor="range-from">From</label>
+                          <input id="range-from" type="date" className="h-9 rounded-md border px-2" value={rangeDraft.from}
+                            onChange={(e) => setRangeDraft((r) => ({ ...r, from: e.target.value }))} />
+                          <label className="text-xs font-medium" htmlFor="range-to">To</label>
+                          <input id="range-to" type="date" className="h-9 rounded-md border px-2" value={rangeDraft.to}
+                            onChange={(e) => setRangeDraft((r) => ({ ...r, to: e.target.value }))} />
+                          <Button type="submit" size="sm" className="mt-1">Show range</Button>
+                        </form>
+                      </PopoverContent>
+                    </Popover>
+                    {range && (
+                      <Button variant="ghost" size="sm" className="h-8" onClick={() => setRange(null)}>
+                        <X className="mr-1 h-3.5 w-3.5" /> Back to month
+                      </Button>
+                    )}
+                    <div className="ml-auto flex gap-2">
+                      <Button variant="outline" size="sm" className="h-8" onClick={() => setImportOpen(true)}>
+                        <Upload className="mr-1.5 h-3.5 w-3.5" /> Import CSV
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8"
+                        onClick={() => {
+                          setEditingTransfer(null);
+                          setEditTransferValues(null);
+                          setTransferOpen(true);
+                        }}
+                      >
+                        <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" /> Transfer
                       </Button>
                     </div>
-                  );
-                }
-                if (searchMode && displayedTransactions.length === 0 && !searchLoading) {
-                  return (
-                    <div className="text-center py-12">
-                      <p className="text-gray-500">No transactions match your search</p>
-                    </div>
-                  );
-                }
-                return (
-                  <>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Note</TableHead>
-                          <TableHead>Category</TableHead>
-                          <TableHead>Tags</TableHead>
-                          <TableHead>Type</TableHead>
-                          <TableHead className="text-right">Amount</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {displayedTransactions.map((transaction) => {
-                          if (transaction.transfer_ref) {
-                            const isOutgoing = Number(transaction.amount) < 0;
-                            const peerName = transaction.peer_wallet?.name ?? "another wallet";
-                            return (
-                              <TableRow key={transaction.id} className="bg-blue-50/30">
-                                <TableCell className="font-medium">
-                                  {new Date(transaction.date).toLocaleDateString()}
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex items-center gap-2">
-                                    <ArrowLeftRight className="h-4 w-4 text-blue-500" />
-                                    <span className="text-blue-700">
-                                      {isOutgoing ? `→ ${peerName}` : `← ${peerName}`}
-                                    </span>
-                                  </div>
-                                </TableCell>
-                                <TableCell><span className="text-gray-400">—</span></TableCell>
-                                <TableCell><span className="text-gray-400">—</span></TableCell>
-                                <TableCell>
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                    transfer
-                                  </span>
-                                </TableCell>
-                                <TableCell
-                                  className={`text-right font-semibold ${isOutgoing ? "text-red-600" : "text-green-600"}`}
-                                >
-                                  {isOutgoing ? "" : "+"}
-                                  {formatCurrency(transaction.amount, wallet.currency)}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={loadingTransferId !== null}
-                                    onClick={() => handleEditTransfer(transaction)}
-                                  >
-                                    {loadingTransferId === transaction.id ? (
-                                      <Loader2 className="h-4 w-4 animate-spin" />
-                                    ) : (
-                                      <Edit className="h-4 w-4" />
-                                    )}
-                                  </Button>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          }
-                          const isIncome = Number(transaction.amount) > 0;
-                          return (
-                            <TableRow key={transaction.id}>
-                              <TableCell className="font-medium">
-                                {new Date(transaction.date).toLocaleDateString()}
-                              </TableCell>
-                              <TableCell>{transaction.note}</TableCell>
-                              <TableCell>
-                                {transaction.category ? (
-                                  <div className="flex items-center gap-2">
-                                    <div
-                                      className="w-6 h-6 rounded flex items-center justify-center"
-                                      style={{ backgroundColor: transaction.category.color + "20" }}
-                                    >
-                                      <DynamicIcon
-                                        name={transaction.category.icon || "circle"}
-                                        className="h-3 w-3"
-                                        style={{ color: transaction.category.color }}
-                                      />
-                                    </div>
-                                    <span>{transaction.category.name}</span>
-                                  </div>
-                                ) : (
-                                  <span className="text-gray-400">Uncategorized</span>
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                {transaction.tags && transaction.tags.length > 0 ? (
-                                  <div className="flex flex-wrap gap-1">
-                                    {transaction.tags.map((tag) => (
-                                      <span
-                                        key={tag.id}
-                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium"
-                                        style={{
-                                          backgroundColor: tag.color + "20",
-                                          color: tag.color,
-                                        }}
-                                      >
-                                        <DynamicIcon name={tag.icon || "tag"} className="h-3 w-3" />
-                                        {tag.name}
-                                      </span>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <span className="text-gray-400">—</span>
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                <span
-                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                    isIncome ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
-                                  }`}
-                                >
-                                  {isIncome ? "income" : "expense"}
-                                </span>
-                              </TableCell>
-                              <TableCell
-                                className={`text-right font-semibold ${
-                                  isIncome ? "text-green-600" : "text-red-600"
-                                }`}
-                              >
-                                {isIncome ? "+" : ""}
-                                {formatCurrency(transaction.amount, wallet.currency)}
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <div className="flex justify-end gap-2">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => handleEditTransaction(transaction)}
-                                  >
-                                    <Edit className="h-4 w-4" />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => handleDeleteTransaction(transaction.id)}
-                                  >
-                                    <Trash2 className="h-4 w-4 text-red-600" />
-                                  </Button>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
+                  </div>
+                  <div className="grid grid-cols-3 border-b">
+                    <Stat label="Income" value={formatCurrency(income, wallet.currency)} className="text-green-700" />
+                    <Stat label={`Expenses · ${periodTxs.filter((tx) => Number(tx.amount) < 0).length} entries`} value={formatCurrency(expenses, wallet.currency)} className="text-red-700" />
+                    <Stat label={range ? "Net in range" : "Net this month"} value={formatCurrency(income + expenses, wallet.currency)} />
+                  </div>
+                </>
+              )}
 
-                    {/* Infinite scroll sentinel (search mode only) */}
-                    {searchMode && (
-                      <div ref={sentinelRef} className="py-4 text-center text-sm text-gray-400">
-                        {searchLoading && "Loading more..."}
-                        {!searchLoading && !searchCursor && searchTransactions.length > 0 && "No more transactions"}
+              {searchActive && searchResults.length === 0 && !searchLoading ? (
+                <p className="px-5 py-10 text-center text-muted-foreground">No transactions match your search.</p>
+              ) : (
+                <DayGroupedList
+                  transactions={searchActive ? searchResults : periodTxs}
+                  mode={searchActive ? "results" : "period"}
+                  from={periodFrom}
+                  to={listTo}
+                  selected={selected}
+                  currency={wallet.currency}
+                  highlightId={lastSavedId}
+                  loadingTransferId={loadingTransferId}
+                  onPickDay={goTo}
+                  onEdit={(tx) => {
+                    setEditing(tx);
+                    setDialogOpen(true);
+                  }}
+                  onEditTransfer={editTransfer}
+                  onDelete={remove}
+                />
+              )}
+              {searchActive && (
+                <div ref={sentinelRef} className="py-4 text-center text-xs text-muted-foreground">
+                  {searchLoading ? "Loading more…" : !searchCursor && searchResults.length > 0 ? "No more transactions" : ""}
+                </div>
+              )}
+            </section>
+
+            {/* Side column */}
+            <aside className="flex w-full flex-[1_1_300px] flex-col gap-3.5 lg:max-w-[340px]">
+              <MonthCalendar
+                month={selected}
+                byDay={range ? {} : byDay}
+                selected={selected}
+                today={today}
+                lastEntry={last}
+                onPick={goTo}
+              />
+
+              <section className="flex flex-col gap-2.5 rounded-2xl border bg-white p-4">
+                <div className="flex items-baseline justify-between">
+                  <h2 className="font-semibold">Waiting for money back</h2>
+                  {refundTotal > 0 && (
+                    <span className="font-mono text-xs text-orange-800">{formatCurrency(refundTotal, wallet.currency)}</span>
+                  )}
+                </div>
+                {openRefunds.length === 0 && (
+                  <p className="text-xs text-muted-foreground">Nothing open. Type ! in an entry to flag it.</p>
+                )}
+                {openRefunds.map((tx) => (
+                  <div key={tx.id} className="flex flex-col gap-2 border-t pt-2.5">
+                    <div className="flex justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium">{tx.note}</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {tx.category?.name ?? "Uncategorized"} · {dayLabel(dayOf(tx))} · {daysBetween(dayOf(tx), today)} days open
+                          {Number(tx.refund_received) > 0 && ` · got ${formatCurrency(Number(tx.refund_received), wallet.currency)}`}
+                        </div>
                       </div>
-                    )}
-                  </>
-                );
-              })()}
-            </CardContent>
-          </Card>
+                      <span className="whitespace-nowrap font-mono text-[13px] font-semibold">
+                        {formatCurrency(refundLeft(tx), wallet.currency)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button size="sm" variant="outline" className="h-8 border-foreground" onClick={() => settleRefund(tx, "all")}>
+                        Got it all back
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8"
+                        onClick={() => {
+                          setLinkTo(tx);
+                          setDraft("+");
+                          entryRef.current?.focus();
+                        }}
+                      >
+                        Part of it
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={() => settleRefund(tx, "none")}>
+                        Not coming
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                {openRefunds.length > 0 && (
+                  <p className="text-[11px] text-muted-foreground">
+                    “Got it all back” logs the money as income on {dayLabel(selected)}, in the same category.
+                  </p>
+                )}
+              </section>
+
+              <section className="flex flex-col gap-1 rounded-2xl border bg-white p-4">
+                <div className="flex items-baseline justify-between">
+                  <h2 className="font-semibold">Needs an update</h2>
+                  {uncategorized.length > 0 && (
+                    <span className="text-xs text-muted-foreground">{uncategorized.length} without a category</span>
+                  )}
+                </div>
+                {uncategorized.length === 0 && <p className="text-xs text-muted-foreground">All entries have a category.</p>}
+                {uncategorized.slice(0, 6).map((tx) => (
+                  <button
+                    key={tx.id}
+                    type="button"
+                    onClick={() => {
+                      goTo(dayOf(tx));
+                      setEditing(tx);
+                      setDialogOpen(true);
+                    }}
+                    className="-mx-2 flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-muted/60"
+                  >
+                    <span className="min-w-0 flex-1 truncate">{tx.note} · {dayLabel(dayOf(tx))}</span>
+                    <span className="font-mono text-xs tabular-nums">{formatCurrency(tx.amount, wallet.currency)}</span>
+                  </button>
+                ))}
+              </section>
+
+              {!range && (
+                <BudgetPanel
+                  key={budgetPanelKey}
+                  walletId={walletId}
+                  month={month}
+                  year={year}
+                  currency={wallet.currency}
+                  onManageClick={() => setBudgetDialogOpen(true)}
+                />
+              )}
+              <SavingsGoalsPanel walletId={walletId} walletCurrency={wallet.currency} />
+            </aside>
+          </div>
         </main>
       </div>
 
       <TransactionDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onClose={handleDialogClose}
-        onSaved={handleTransactionSaved}
+        onClose={() => {
+          setDialogOpen(false);
+          setEditing(null);
+          setKeepDialogOpen(false);
+        }}
+        onSaved={refreshAll}
         onCategoriesChanged={fetchCategories}
         onTagsChanged={fetchTags}
-        transaction={editingTransaction}
-        walletId={params.id}
+        transaction={editing}
+        walletId={walletId}
         categories={categories}
         tags={tags}
         currency={wallet.currency}
         keepOpen={keepDialogOpen}
         onKeepOpenChange={setKeepDialogOpen}
         onCategoryChanged={setSimilarOffer}
+        defaultDate={selected}
       />
-
       {similarOffer && (
         <ApplyToSimilarDialog
           open
@@ -840,58 +884,75 @@ export default function WalletPage() {
           note={similarOffer.note}
           categoryId={similarOffer.categoryId}
           categoryName={similarOffer.categoryName}
-          onApplied={handleTransactionSaved}
+          onApplied={refreshAll}
         />
       )}
-
       <CSVImportDialog
-        open={importDialogOpen}
-        onOpenChange={setImportDialogOpen}
-        onClose={handleImportDialogClose}
-        onImported={handleImportComplete}
-        walletId={params.id}
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={async () => {
+          toast.success("Import complete");
+          await refreshAll();
+          fetchCategories();
+          fetchTags();
+        }}
+        walletId={walletId}
       />
-
       <BudgetManagementDialog
         open={budgetDialogOpen}
         onOpenChange={setBudgetDialogOpen}
-        walletId={params.id}
-        month={parseInt(month)}
-        year={parseInt(year)}
+        walletId={walletId}
+        month={month}
+        year={year}
         categories={categories}
         currency={wallet.currency}
-        onChanged={handleBudgetChanged}
+        onChanged={() => setBudgetPanelKey((k) => k + 1)}
       />
-
-      {wallet && (
-        <WalletTransferDialog
-          open={transferDialogOpen}
-          onOpenChange={setTransferDialogOpen}
-          onSaved={loadData}
-          onDeleted={loadData}
-          wallets={wallets}
-          currentWalletId={params.id}
-          editTransferRef={editingTransfer?.transfer_ref ?? null}
-          editValues={editTransferValues}
-        />
-      )}
-      {wallet && (
-        <DeleteWalletDialog
-          open={deleteWalletOpen}
-          onOpenChange={setDeleteWalletOpen}
-          walletId={wallet.id}
-          walletName={wallet.name}
-          onDeleted={() => router.push("/dashboard")}
-        />
-      )}
-      {wallet && (
-        <WalletDialog
-          open={editWalletOpen}
-          onOpenChange={setEditWalletOpen}
-          wallet={wallet}
-          onSaved={fetchWallet}
-        />
-      )}
+      <WalletTransferDialog
+        open={transferOpen}
+        onOpenChange={setTransferOpen}
+        onSaved={refreshAll}
+        onDeleted={refreshAll}
+        wallets={wallets}
+        currentWalletId={walletId}
+        editTransferRef={editingTransfer?.transfer_ref ?? null}
+        editValues={editTransferValues}
+      />
+      <DeleteWalletDialog
+        open={deleteWalletOpen}
+        onOpenChange={setDeleteWalletOpen}
+        walletId={wallet.id}
+        walletName={wallet.name}
+        onDeleted={() => router.push("/dashboard")}
+      />
+      <WalletDialog open={editWalletOpen} onOpenChange={setEditWalletOpen} wallet={wallet} onSaved={fetchWallet} />
     </ProtectedRoute>
   );
+}
+
+function Stat({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="border-l px-4 py-3 first:border-l-0 sm:px-5">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className={`font-mono text-base font-semibold tabular-nums sm:text-lg ${className ?? ""}`}>{value}</div>
+    </div>
+  );
+}
+
+function searchUrl(walletId: string, query: string, filters: SearchFilters, cursor?: string | null): string {
+  const p = new URLSearchParams();
+  if (query) p.set("search", query);
+  for (const [key, value] of Object.entries(filters)) if (value) p.set(key, value);
+  if (cursor) p.set("cursor", cursor);
+  return `wallets/${walletId}/transactions/search/?${p.toString()}`;
+}
+
+function cursorOf(nextUrl: string | null): string | null {
+  if (!nextUrl) return null;
+  try {
+    return new URL(nextUrl).searchParams.get("cursor");
+  } catch {
+    return null;
+  }
 }

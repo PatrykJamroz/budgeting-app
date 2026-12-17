@@ -58,6 +58,8 @@ interface TransactionDialogProps {
   onKeepOpenChange: (keepOpen: boolean) => void;
   /** Called after an edit changed the category, to offer "apply to similar". */
   onCategoryChanged?: (change: CategoryChange) => void;
+  /** Date (YYYY-MM-DD) a new transaction starts on. Defaults to today. */
+  defaultDate?: string;
 }
 
 export interface CategoryChange {
@@ -81,6 +83,7 @@ export function TransactionDialog({
   keepOpen,
   onKeepOpenChange,
   onCategoryChanged,
+  defaultDate,
 }: TransactionDialogProps) {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
@@ -294,7 +297,7 @@ export function TransactionDialog({
           note: "",
           amount: 0,
           currency: currency,
-          date: formatDateForAPI(new Date()),
+          date: defaultDate ?? formatDateForAPI(new Date()),
           category: null,
           tag_ids: [],
         });
@@ -314,7 +317,7 @@ export function TransactionDialog({
       setConversionPreview(null);
       setConversionError(null);
     }
-  }, [transaction, currency, open]);
+  }, [transaction, currency, open, defaultDate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -482,7 +485,7 @@ export function TransactionDialog({
             note: "",
             amount: 0,
             currency: currency,
-            date: formatDateForAPI(new Date()),
+            date: formData.date,
             category: formData.category,
             tag_ids: formData.tag_ids,
           });
