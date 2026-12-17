@@ -55,7 +55,30 @@ cd "$REPO/frontend"
 pnpm install --frozen-lockfile --silent
 pnpm build >/dev/null
 
+# Install changed service files, so a change in deploy/ reaches the PC.
+unit_dir="$HOME/.config/systemd/user"
+mkdir -p "$unit_dir"
+units_changed=0
+for unit in "$REPO"/deploy/*.service; do
+    if ! cmp -s "$unit" "$unit_dir/$(basename "$unit")"; then
+        install -m 644 "$unit" "$unit_dir/"
+        units_changed=1
+        log "installed $(basename "$unit")"
+    fi
+done
+if [ "$units_changed" = "1" ]; then
+    systemctl --user daemon-reload
+fi
+
 log "restart services"
 systemctl --user restart budgeting-backend.service budgeting-frontend.service
+
+# Update the copy of this script that cron runs. install writes a new file,
+# and this shell keeps reading the old one, so the swap is safe mid-run.
+self_copy="$HOME/.budgeting-app/deploy/deploy.sh"
+if ! cmp -s "$REPO/deploy/deploy.sh" "$self_copy"; then
+    install -m 755 "$REPO/deploy/deploy.sh" "$self_copy"
+    log "installed new deploy.sh"
+fi
 
 log "done: $(git -C "$REPO" log --oneline -1)"

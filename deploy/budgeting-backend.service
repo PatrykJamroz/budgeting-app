@@ -3,8 +3,10 @@ Description=Budgeting app backend (Django + gunicorn, port 8100)
 After=network-online.target
 
 [Service]
+# --timeout 300: the AI step of a CSV import makes several model calls in one
+# request (about 50 s for a year of history). Gunicorn's default 30 s kills it.
 WorkingDirectory=%h/dev/budgeting-app/backend
-ExecStart=%h/dev/budgeting-app/backend/venv/bin/gunicorn config.wsgi --bind 0.0.0.0:8100 --workers 2 --access-logfile -
+ExecStart=%h/dev/budgeting-app/backend/venv/bin/gunicorn config.wsgi --bind 0.0.0.0:8100 --workers 2 --timeout 300 --access-logfile -
 Restart=on-failure
 RestartSec=5
 

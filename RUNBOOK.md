@@ -24,10 +24,9 @@ journalctl --user -u budgeting-backend -n 50
 # Rebuild and restart without a new commit
 FORCE=1 ~/.budgeting-app/deploy/deploy.sh
 
-# After a change to deploy/ in the repo, install the new copies
-cp ~/dev/budgeting-app/deploy/deploy.sh ~/.budgeting-app/deploy/
-cp ~/dev/budgeting-app/deploy/*.service ~/.config/systemd/user/ && systemctl --user daemon-reload
 ```
+
+Each deploy also installs changed files from `deploy/`: the service files go to `~/.config/systemd/user/`, and `deploy.sh` replaces the copy that cron runs. So a change to `deploy/` reaches the PC with the next push.
 
 The services start with your user session. To make them start at boot without a login, run this once on the PC:
 
