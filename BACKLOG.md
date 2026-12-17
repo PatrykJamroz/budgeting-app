@@ -88,7 +88,6 @@ Open items:
 ## UI polish (deferred)
 
 The user will run `/design` after the business logic settles. These findings are from the 2026-12-17 review. No one reviewed them after that date:
-- On phones, "Add Transaction" is off-screen and the amount column is hidden.
 - Dates show as US M/D/YYYY.
 - The dashboard monthly trend skips empty months.
 - A failed dashboard load shows "No wallets".
@@ -111,6 +110,6 @@ For behavior and API details, read `CLAUDE.md`. For history, read `git log`.
 - Dashboards: main dashboard, per-wallet metrics, currency symbols, preferred display currency with Frankfurter exchange rates.
 - Recurring transactions, wallet-to-wallet transfers, savings goals, per-category monthly budgets with over-budget alerts.
 - Search, filters, infinite scroll, custom date ranges.
-- One wallet page to log and review: a quick entry line on a day that stays after each save, a day-grouped list, a calendar, money expected back and entries without a category. Expected refunds on transactions.
+- One wallet page to log and review: a quick entry line on a day that stays after each save, a day-grouped list, a calendar, money expected back and entries without a category. A phone Quick add screen. Expected refunds on transactions.
 - LLM layer with Claude as the default provider, per-user monthly token quota, usage log, and AI category suggestion in the transaction dialog.
 - Self-host: `.env` settings, health endpoint, auto-deploy from `main` every 5 minutes, nightly backups copied to the Mac, soft-delete for wallets.

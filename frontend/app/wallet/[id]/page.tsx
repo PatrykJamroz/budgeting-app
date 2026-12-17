@@ -10,11 +10,11 @@
  * update, the budget and goals.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeftRight, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Loader2, MoreHorizontal,
-  Upload, X,
+  Plus, Upload, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { axiosInstance } from "@/api/axiosInstance";
@@ -28,6 +28,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { QuickEntryLine } from "@/components/QuickEntryLine";
+import { QuickAddSheet } from "@/components/QuickAddSheet";
 import { MonthCalendar } from "@/components/MonthCalendar";
 import { DayGroupedList, dayOf, refundLeft } from "@/components/DayGroupedList";
 import { TransactionDialog, CategoryChange } from "@/components/TransactionDialog";
@@ -114,6 +115,7 @@ export default function WalletPage() {
   const [loadingTransferId, setLoadingTransferId] = useState<string | null>(null);
   const [deleteWalletOpen, setDeleteWalletOpen] = useState(false);
   const [editWalletOpen, setEditWalletOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
 
   // ---- loading -------------------------------------------------------------
 
@@ -464,6 +466,7 @@ export default function WalletPage() {
   const last = wallet.last_transaction_date;
   const income = periodTxs.reduce((s, tx) => s + Math.max(0, Number(tx.amount)), 0);
   const expenses = periodTxs.reduce((s, tx) => s + Math.min(0, Number(tx.amount)), 0);
+  const expenseCount = periodTxs.filter((tx) => Number(tx.amount) < 0).length;
   const refundTotal = openRefunds.reduce((s, tx) => s + refundLeft(tx), 0);
   const periodTitle = range
     ? `${dayLabel(range.from)}.${range.from.slice(0, 4)} – ${dayLabel(range.to)}.${range.to.slice(0, 4)}`
@@ -537,7 +540,7 @@ export default function WalletPage() {
           </div>
         </header>
 
-        <main className="mx-auto flex max-w-[1360px] flex-col gap-4 px-4 pb-12 pt-5 sm:px-6">
+        <main className="mx-auto flex max-w-[1360px] flex-col gap-4 px-4 pb-24 pt-5 sm:px-6 sm:pb-12">
           {/* Balance + last entry */}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -569,7 +572,8 @@ export default function WalletPage() {
           </div>
 
           {/* Entry */}
-          <section className="flex flex-col gap-3 rounded-2xl border bg-white p-4 sm:p-5">
+          {/* Phones use the Quick add screen (the round + button) instead. */}
+          <section className="hidden flex-col gap-3 rounded-2xl border bg-white p-4 sm:flex sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="icon" aria-label="Earlier day" onClick={() => goTo(addDays(selected, -1))}>
                 <ChevronLeft className="h-4 w-4" />
@@ -717,8 +721,20 @@ export default function WalletPage() {
                   </div>
                   <div className="grid grid-cols-3 border-b">
                     <Stat label="Income" value={formatCurrency(income, wallet.currency)} className="text-green-700" />
-                    <Stat label={`Expenses · ${periodTxs.filter((tx) => Number(tx.amount) < 0).length} entries`} value={formatCurrency(expenses, wallet.currency)} className="text-red-700" />
-                    <Stat label={range ? "Net in range" : "Net this month"} value={formatCurrency(income + expenses, wallet.currency)} />
+                    <Stat
+                      label={
+                        <>
+                          Expenses
+                          <span className="hidden sm:inline">
+                            {" · "}
+                            {expenseCount} {expenseCount === 1 ? "entry" : "entries"}
+                          </span>
+                        </>
+                      }
+                      value={formatCurrency(expenses, wallet.currency)}
+                      className="text-red-700"
+                    />
+                    <Stat label={range ? "Net in range" : <>Net<span className="hidden sm:inline"> this month</span></>} value={formatCurrency(income + expenses, wallet.currency)} />
                   </div>
                 </>
               )}
@@ -854,8 +870,28 @@ export default function WalletPage() {
             </aside>
           </div>
         </main>
+
+        {/* Phones: the thumb-friendly Quick add screen. */}
+        <button
+          type="button"
+          aria-label="Quick add"
+          onClick={() => setQuickAddOpen(true)}
+          className="fixed bottom-[max(20px,env(safe-area-inset-bottom))] right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#2F7D5B] text-white shadow-lg sm:hidden"
+        >
+          <Plus className="h-7 w-7" />
+        </button>
       </div>
 
+      <QuickAddSheet
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        walletId={walletId}
+        walletName={wallet.name}
+        currency={wallet.currency}
+        categories={categories}
+        rules={rules}
+        onChanged={refreshAll}
+      />
       <TransactionDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
@@ -931,11 +967,11 @@ export default function WalletPage() {
   );
 }
 
-function Stat({ label, value, className }: { label: string; value: string; className?: string }) {
+function Stat({ label, value, className }: { label: React.ReactNode; value: string; className?: string }) {
   return (
-    <div className="border-l px-4 py-3 first:border-l-0 sm:px-5">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`font-mono text-base font-semibold tabular-nums sm:text-lg ${className ?? ""}`}>{value}</div>
+    <div className="min-w-0 border-l px-3 py-3 first:border-l-0 sm:px-5">
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
+      <div className={`whitespace-nowrap font-mono text-[13px] font-semibold tabular-nums sm:text-lg ${className ?? ""}`}>{value}</div>
     </div>
   );
 }
