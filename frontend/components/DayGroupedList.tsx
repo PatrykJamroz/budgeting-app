@@ -141,10 +141,10 @@ function TxRow({ tx, currency, highlightId, onEdit, onDelete }: Props & { tx: Tr
   const left = refundLeft(tx);
   const amount = Number(tx.amount);
   return (
-    <div className="flex min-h-[38px] flex-wrap items-center gap-x-3 py-1 pl-7 pr-2 sm:pl-8">
+    <div className="flex min-h-[38px] items-center gap-x-3 py-1 pl-5 pr-2 sm:pl-8">
       <span
         className={cn(
-          "inline-flex w-[130px] shrink-0 items-center gap-1.5 truncate text-xs",
+          "hidden w-[130px] shrink-0 items-center gap-1.5 truncate text-xs sm:inline-flex",
           tx.category ? "text-foreground/75" : "text-orange-800"
         )}
       >
@@ -154,8 +154,13 @@ function TxRow({ tx, currency, highlightId, onEdit, onDelete }: Props & { tx: Tr
       <button
         type="button"
         onClick={() => onEdit(tx)}
-        className="flex min-w-[120px] flex-1 items-center gap-1.5 overflow-hidden text-left hover:underline"
+        className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left hover:underline sm:min-w-[120px]"
       >
+        <span
+          className="h-2 w-2 shrink-0 rounded-full sm:hidden"
+          style={{ backgroundColor: tx.category?.color ?? "#B8B5AB" }}
+          aria-label={tx.category?.name ?? "Uncategorized"}
+        />
         <span className="truncate">{tx.note}</span>
         {tx.tags.map((t) => (
           <span key={t.id} className="whitespace-nowrap text-xs text-blue-700">#{t.name}</span>

@@ -91,4 +91,4 @@ Pages are client components (`"use client"`). They:
 3. Pass data down to dialog/modal components as props
 4. Refresh data after mutations by re-calling fetch functions
 
-The wallet page keeps its selected day in component state, not in the URL. It opens on the day after the wallet's last entry. The entry line (`QuickEntryLine` + `lib/quickEntry.ts`) logs on that day, and the list shows that day's month (`DayGroupedList`, `MonthCalendar`).
+The wallet page keeps its selected day in component state, not in the URL. It opens on the day after the wallet's last entry. The entry line (`QuickEntryLine` + `lib/quickEntry.ts`) logs on that day, and the list shows that day's month (`DayGroupedList`, `MonthCalendar`). Below the `sm` breakpoint the entry line is hidden and a round + button opens `QuickAddSheet`, a full-screen phone form.
