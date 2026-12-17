@@ -1,5 +1,5 @@
 /**
- * Parser for the catch-up screen's one-line entry:
+ * Parser for the wallet page's one-line entry:
  *
  *   <amount> [category] [note] [#tag ...] [!]
  *

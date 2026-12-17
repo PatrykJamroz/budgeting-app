@@ -12,3 +12,54 @@ export function formatDateForAPI(date: Date): string {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
+
+// Helpers for plain "YYYY-MM-DD" day strings. The API stores a transaction's
+// date as midnight UTC, so the first 10 characters of its ISO date are the day.
+
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export function addDays(day: string, n: number): string {
+  const d = new Date(day + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** "Tue 10.11" */
+export function dayLabel(day: string): string {
+  return `${DOW[new Date(day + "T00:00:00Z").getUTCDay()]} ${day.slice(8, 10)}.${day.slice(5, 7)}`;
+}
+
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+}
+
+export function monthFirst(day: string): string {
+  return day.slice(0, 7) + "-01";
+}
+
+export function monthLast(day: string): string {
+  const d = new Date(monthFirst(day) + "T00:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + 1, 0);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Same day of the month n months away, clamped to that month's length. */
+export function shiftMonth(day: string, n: number): string {
+  const d = new Date(monthFirst(day) + "T00:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + n);
+  const first = d.toISOString().slice(0, 10);
+  const candidate = first.slice(0, 8) + day.slice(8, 10);
+  const last = monthLast(first);
+  return candidate > last ? last : candidate;
+}
+
+/** "14.11", "14.11.26" or "14.11.2026" -> "2026-11-14"; null if not a real date. */
+export function parseTypedDate(text: string, fallbackYear: string): string | null {
+  const m = text.trim().match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2}|\d{4}))?$/);
+  if (!m) return null;
+  const year = m[3] ? (m[3].length === 2 ? "20" + m[3] : m[3]) : fallbackYear;
+  const iso = `${year}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const check = new Date(iso + "T00:00:00Z");
+  return !isNaN(check.getTime()) && check.toISOString().slice(0, 10) === iso ? iso : null;
+}

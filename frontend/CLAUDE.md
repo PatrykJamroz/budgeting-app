@@ -8,8 +8,8 @@ Next.js 15 (App Router), TypeScript, Tailwind CSS, shadcn/ui component library.
 frontend/
 ├── app/                    Next.js App Router pages
 │   ├── dashboard/page.tsx  Wallet list
-│   ├── wallet/[id]/page.tsx  Wallet detail + transaction table
-│   ├── wallet/[id]/catch-up/page.tsx  Fast multi-day entry (CatchUpEntryLine + lib/quickEntry.ts)
+│   ├── wallet/[id]/page.tsx  Wallet page: quick entry line, day-grouped list, side column
+│   ├── wallet/[id]/catch-up/page.tsx  Redirects old links to the wallet page
 │   ├── login/page.tsx
 │   └── settings/page.tsx
 ├── components/
@@ -91,4 +91,4 @@ Pages are client components (`"use client"`). They:
 3. Pass data down to dialog/modal components as props
 4. Refresh data after mutations by re-calling fetch functions
 
-Month/year filtering on the wallet page uses URL search params (`?month=M&year=Y`) so the URL is shareable.
+The wallet page keeps its selected day in component state, not in the URL. It opens on the day after the wallet's last entry. The entry line (`QuickEntryLine` + `lib/quickEntry.ts`) logs on that day, and the list shows that day's month (`DayGroupedList`, `MonthCalendar`).

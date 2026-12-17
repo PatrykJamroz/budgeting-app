@@ -22,6 +22,8 @@ interface Props {
   onCancelLink: () => void;
   saving: boolean;
   onSave: (parsed: ParsedEntry) => void;
+  /** Opens the full form (another currency, recurring). */
+  onDetails?: () => void;
 }
 
 /**
@@ -29,10 +31,10 @@ interface Props {
  * Tab (or Enter on an unfinished word) picks the highlighted suggestion,
  * Enter saves, the arrow keys move in the suggestion list.
  */
-export const CatchUpEntryLine = forwardRef<HTMLInputElement, Props>(function CatchUpEntryLine(
+export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function QuickEntryLine(
   {
     draft, onDraftChange, categories, tags, rules, currency, expectBack, onExpectBackChange,
-    linkLabel, onCancelLink, saving, onSave,
+    linkLabel, onCancelLink, saving, onSave, onDetails,
   },
   ref
 ) {
@@ -96,13 +98,13 @@ export const CatchUpEntryLine = forwardRef<HTMLInputElement, Props>(function Cat
 
   return (
     <div className="flex flex-col gap-3">
-      <label htmlFor="catchup-entry" className="text-xs font-semibold text-muted-foreground">
+      <label htmlFor="quick-entry" className="sr-only">
         Amount, category, note, #tags
       </label>
       <div className="relative">
         <div className="flex h-14 items-center gap-2 rounded-xl border-2 border-foreground bg-white pl-4 pr-2 focus-within:ring-4 focus-within:ring-emerald-100">
           <input
-            id="catchup-entry"
+            id="quick-entry"
             ref={ref}
             autoFocus
             autoComplete="off"
@@ -113,8 +115,8 @@ export const CatchUpEntryLine = forwardRef<HTMLInputElement, Props>(function Cat
             placeholder="23,50 gro… weekly shop #kids"
             role="combobox"
             aria-expanded={suggestions.length > 0}
-            aria-controls="catchup-suggestions"
-            aria-activedescendant={suggestions.length ? `catchup-sugg-${hi}` : undefined}
+            aria-controls="quick-suggestions"
+            aria-activedescendant={suggestions.length ? `quick-sugg-${hi}` : undefined}
             className="min-w-0 flex-1 bg-transparent font-mono text-xl outline-none placeholder:text-muted-foreground/60"
           />
           {linkLabel ? (
@@ -133,6 +135,11 @@ export const CatchUpEntryLine = forwardRef<HTMLInputElement, Props>(function Cat
               <Undo2 className="mr-1 h-4 w-4" /> Expect money back
             </Button>
           )}
+          {onDetails && (
+            <Button type="button" variant="outline" size="sm" onClick={onDetails} className="hidden sm:inline-flex">
+              Details…
+            </Button>
+          )}
           <Button
             type="button"
             disabled={!canSave}
@@ -145,7 +152,7 @@ export const CatchUpEntryLine = forwardRef<HTMLInputElement, Props>(function Cat
 
         {suggestions.length > 0 && (
           <div
-            id="catchup-suggestions"
+            id="quick-suggestions"
             role="listbox"
             className="absolute left-0 top-[62px] z-20 w-80 rounded-xl border bg-white p-1.5 shadow-lg"
           >
@@ -155,7 +162,7 @@ export const CatchUpEntryLine = forwardRef<HTMLInputElement, Props>(function Cat
             {suggestions.map((s, i) => (
               <button
                 key={s.label + i}
-                id={`catchup-sugg-${i}`}
+                id={`quick-sugg-${i}`}
                 type="button"
                 role="option"
                 aria-selected={i === hi}
