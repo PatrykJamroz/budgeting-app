@@ -157,19 +157,24 @@ CORS_ALLOWED_ORIGINS = env.list(
     default=["http://localhost:3100", "http://127.0.0.1:3100"],
 )
 
-# OpenAI (used by the AI batches; harmless if unset)
-OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
-
 # AI / LLM settings
-AI_DEFAULT_PROVIDER = "openai"
+# Provider "anthropic" (Claude) is the default. It reads credentials from
+# ANTHROPIC_API_KEY or an `ant auth login` profile, so .env needs no key after
+# `ant auth login`. Set AI_PROVIDER=openai (plus OPENAI_API_KEY and OpenAI
+# model names below) to switch back.
+AI_DEFAULT_PROVIDER = env("AI_PROVIDER", default="anthropic")
+OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
 AI_DEFAULT_MONTHLY_TOKENS = 500_000
 AI_WARN_THRESHOLDS = [80, 95]  # percent
 
+# How hard Claude thinks: low, medium, high, xhigh or max. Categorization is a
+# simple lookup, so low is enough.
+AI_EFFORT = env("AI_EFFORT", default="low")
+
+# Model per feature. Categorization runs on the smallest, cheapest Claude model.
+AI_DEFAULT_MODEL = env("AI_MODEL", default="claude-haiku-5-5")
 AI_MODELS = {
-    "auto_categorize": "gpt-4o-mini",
-    "receipt_scan": "gpt-4o-mini",
-    "budget_recommendations": "gpt-4o-mini",
-    "chat": "gpt-4o",
+    "auto_categorize": env("AI_CATEGORIZE_MODEL", default=AI_DEFAULT_MODEL),
 }
 
 # CSV import AI categorization

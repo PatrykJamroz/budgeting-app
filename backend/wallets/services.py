@@ -739,11 +739,21 @@ class GenericCSVImportService:
         """Normalize a signature into a stable dedup key."""
         return re.sub(r"\s+", " ", signature).strip().lower()
 
+    @staticmethod
+    def _match_text(text):
+        """Normalize text for keyword matching.
+
+        A signature joins columns with " | ", but a keyword (typed by the user
+        or made by suggest_keyword()) joins the same words with spaces. Both
+        sides go through this, so a keyword that spans columns still matches.
+        """
+        return re.sub(r"[\s|]+", " ", text).strip().lower()
+
     def _upsert_rules(self, rules):
         """Persist newly-taught {keyword, category_id} rules (idempotent)."""
         _, by_id = self._existing_categories()
         for rule in rules:
-            keyword = (rule.get("keyword") or "").strip().lower()
+            keyword = self._match_text(rule.get("keyword") or "")
             category = by_id.get(rule.get("category_id"))
             if not keyword or category is None:
                 continue
@@ -757,20 +767,30 @@ class GenericCSVImportService:
         Longest keyword first so the most specific rule wins on overlap.
         """
         self._rules = [
-            (r.keyword, r.category)
+            (self._match_text(r.keyword), r.category)
             for r in ImportCategoryRule.objects.filter(user=self.user).select_related("category")
         ]
+        self._rules = [(k, c) for k, c in self._rules if k]
         self._rules.sort(key=lambda kc: len(kc[0]), reverse=True)
+
+    def match_rule(self, signature):
+        """Return (keyword, category) of the most specific rule in signature, or None.
+
+        Loads the user's rules on first use. The import review step and
+        execute() both call this, so a rule matches the same rows in both.
+        """
+        if not hasattr(self, "_rules"):
+            self._load_rules()
+        haystack = self._match_text(signature)
+        for keyword, category in self._rules:
+            if keyword in haystack:
+                return keyword, category
+        return None
 
     def _match_rule(self, signature):
         """Return the category for the most specific rule whose keyword is in signature."""
-        if not getattr(self, "_rules", None):
-            return None
-        haystack = signature.lower()
-        for keyword, category in self._rules:
-            if keyword in haystack:
-                return category
-        return None
+        match = self.match_rule(signature)
+        return match[1] if match else None
 
     def build_signature(self, row, column_mapping):
         """Join all descriptive column values, excluding the mapped date & amount.

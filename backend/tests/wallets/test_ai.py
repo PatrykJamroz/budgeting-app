@@ -236,3 +236,66 @@ class TestAIQuotaEndpoint(TestCase):
         unauthenticated = APIClient()
         response = unauthenticated.get("/api/ai/quota/")
         self.assertEqual(response.status_code, 401)
+
+
+class TestAnthropicAdapter(TestCase):
+    def _response(self, blocks, stop_reason="end_turn"):
+        response = MagicMock()
+        response.content = blocks
+        response.stop_reason = stop_reason
+        response.usage.input_tokens = 120
+        response.usage.output_tokens = 15
+        return response
+
+    def _block(self, type_, text=""):
+        block = MagicMock()
+        block.type = type_
+        block.text = text
+        return block
+
+    @override_settings(AI_EFFORT="low")
+    def test_moves_system_prompt_and_reads_text_blocks_only(self):
+        from wallets.ai import AnthropicAdapter
+
+        adapter = AnthropicAdapter()
+        adapter._client = MagicMock()
+        adapter._client.messages.create.return_value = self._response(
+            [self._block("thinking"), self._block("text", '{"0": "Groceries"}')]
+        )
+        result = adapter.complete(
+            [
+                {"role": "system", "content": "Pick a category."},
+                {"role": "user", "content": "0. BIEDRONKA"},
+            ],
+            "claude-haiku-5-5",
+        )
+
+        kwargs = adapter._client.messages.create.call_args.kwargs
+        self.assertEqual(kwargs["model"], "claude-haiku-5-5")
+        self.assertEqual(kwargs["system"], "Pick a category.")
+        self.assertEqual(kwargs["messages"], [{"role": "user", "content": "0. BIEDRONKA"}])
+        self.assertEqual(kwargs["output_config"], {"effort": "low"})
+        self.assertNotIn("thinking", kwargs)
+        self.assertEqual(result.content, '{"0": "Groceries"}')
+        self.assertEqual((result.input_tokens, result.output_tokens), (120, 15))
+
+    def test_refusal_returns_empty_text(self):
+        from wallets.ai import AnthropicAdapter
+
+        adapter = AnthropicAdapter()
+        adapter._client = MagicMock()
+        adapter._client.messages.create.return_value = self._response([], stop_reason="refusal")
+        result = adapter.complete([{"role": "user", "content": "x"}], "claude-haiku-5-5")
+        self.assertEqual(result.content, "")
+        self.assertNotIn("system", adapter._client.messages.create.call_args.kwargs)
+
+
+class TestClaudeDefaults(TestCase):
+    def test_categorization_defaults_to_haiku_with_seeded_price(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.AI_DEFAULT_PROVIDER, "anthropic")
+        self.assertEqual(settings.AI_MODELS["auto_categorize"], "claude-haiku-5-5")
+        pricing = ModelPricing.get_current("anthropic", "claude-haiku-5-5")
+        self.assertEqual(pricing.input_cost, Decimal("0.10"))
+        self.assertEqual(pricing.output_cost, Decimal("0.50"))

@@ -88,6 +88,43 @@ class TestRuleEngine(TestCase):
             ImportCategoryRule.objects.filter(user=self.user, keyword="biedronka").count(), 1
         )
 
+    def test_suggested_keyword_matches_multi_column_signature(self):
+        # Exports from other budgeting apps carry several text columns. The
+        # signature joins them with " | ", while suggest_keyword() joins the
+        # same words with spaces. The rule built from the suggested keyword
+        # must still match the rows it was suggested for.
+        csv = (
+            "Date,Amount,Account,Type,Category,Currency,Author\n"
+            "2024-01-01,-45.20,PJ,Expense,Zakupy,PLN,Patryk\n"
+            "2024-01-09,-12.00,PJ,Expense,Zakupy,PLN,Patryk\n"
+        )
+        mapping = {"amount": "Amount", "date": "Date"}
+        uniques = self._service(csv).collect_signatures(mapping, {"mode": "signed"})
+        self.assertEqual(len(uniques), 1)
+        keyword = suggest_keyword(uniques[0]["signature"])
+        self.assertEqual(keyword, "PJ Expense Zakupy PLN Patryk")
+
+        self._service(csv).execute(
+            mapping,
+            {"mode": "signed"},
+            ai_categories={},
+            rules=[{"keyword": keyword, "category_id": str(self.groc.id)}],
+        )
+        self.assertEqual(Transaction.objects.filter(category=self.groc).count(), 2)
+
+    def test_keyword_spanning_columns_with_extra_spaces_matches(self):
+        csv = (
+            "Date,Amount,Merchant,City\n"
+            "2024-01-01,-45.20,Biedronka,  Warszawa\n"
+        )
+        ImportCategoryRule.objects.create(
+            user=self.user, keyword="biedronka   warszawa", category=self.groc
+        )
+        self._service(csv).execute(
+            {"amount": "Amount", "date": "Date"}, {"mode": "signed"}, ai_categories={}
+        )
+        self.assertEqual(Transaction.objects.filter(category=self.groc).count(), 1)
+
     def test_exact_override_beats_rule(self):
         dining, _ = TransactionCategory.objects.get_or_create(user=self.user, name="Dining Out")
         ImportCategoryRule.objects.create(user=self.user, keyword="biedronka", category=self.groc)

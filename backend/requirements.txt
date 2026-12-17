@@ -10,3 +10,4 @@ six==1.17.0
 sqlparse==0.5.3
 django-environ==0.11.2
 openai
+anthropic

@@ -177,6 +177,26 @@ class TestImportRulesAPI(TestCase):
         # LLM was called once, with only the single unmatched ACME item
         self.assertEqual(provider.complete.call_count, 1)
 
+    def test_multi_column_rule_prefills_review_step(self):
+        # A keyword saved from a multi-column signature (words joined by
+        # spaces) must match in the review step, where columns join with " | ".
+        csv = (
+            "Date,Amount,Account,Category,Author\n"
+            "2024-01-01,-45.20,PJ,Zakupy,Patryk\n"
+            "2024-01-09,5000.00,PJ,Pensja,Patryk\n"
+        )
+        ImportCategoryRule.objects.create(
+            user=self.user, keyword="pj zakupy patryk", category=self.groc
+        )
+        provider = mock_provider('{"0": "Uncategorized"}')
+        with patch("wallets.ai.get_provider", return_value=provider):
+            res = self.client.post(self.categorize_url, self._payload(csv), format="multipart")
+        self.assertEqual(res.status_code, 200)
+        zakupy = next(s for s in res.data["suggestions"] if "Zakupy" in s["signature"])
+        self.assertEqual(zakupy["source"], "rule")
+        self.assertEqual(zakupy["category_name"], "Groceries")
+        self.assertEqual(provider.complete.call_count, 1)  # only "Pensja" reached the AI
+
     def test_execute_with_rules_cascades_and_persists(self):
         execute_url = f"/api/wallets/{self.wallet.id}/import/execute/"
         payload = {

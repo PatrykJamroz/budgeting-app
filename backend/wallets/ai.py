@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol, runtime_checkable
@@ -10,6 +11,8 @@ from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
 from .models import AIUsageLog, ModelPricing, UserAIQuota
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -47,8 +50,59 @@ class OpenAIAdapter:
         )
 
 
+class AnthropicAdapter:
+    """Claude through the Messages API.
+
+    Credentials come from the environment, in the SDK's order:
+    ANTHROPIC_API_KEY, then ANTHROPIC_AUTH_TOKEN, then an `ant auth login`
+    profile. So the backend needs no key in .env after `ant auth login`.
+    """
+
+    def __init__(self):
+        self._client = None
+
+    def complete(self, messages: list[dict], model: str) -> LLMResponse:
+        import anthropic
+
+        if self._client is None:
+            self._client = anthropic.Anthropic()
+
+        # The callers build OpenAI-style messages, where the system prompt is
+        # a message. The Messages API takes it as a separate parameter.
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        chat = [m for m in messages if m["role"] != "system"]
+
+        kwargs = {}
+        if system:
+            kwargs["system"] = system
+        response = self._client.messages.create(
+            model=model,
+            # Thinking counts toward max_tokens on current models, so leave
+            # room above the short JSON answer.
+            max_tokens=16000,
+            output_config={"effort": settings.AI_EFFORT},
+            messages=chat,
+            **kwargs,
+        )
+
+        if response.stop_reason == "refusal":
+            logger.warning(
+                "Claude declined a request (model=%s, request_id=%s)",
+                model,
+                response._request_id,
+            )
+        # A response can start with thinking blocks: read text blocks by type.
+        text = "".join(b.text for b in response.content if b.type == "text")
+        return LLMResponse(
+            content=text,
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+        )
+
+
 _PROVIDERS: dict[str, LLMProvider] = {
     "openai": OpenAIAdapter(),
+    "anthropic": AnthropicAdapter(),
 }
 
 
@@ -135,7 +189,7 @@ class AIService:
         provider: str | None = None,
     ) -> tuple[LLMResponse, dict | None]:
         provider = provider or settings.AI_DEFAULT_PROVIDER
-        model = model or settings.AI_MODELS.get(feature, "gpt-4o-mini")
+        model = model or settings.AI_MODELS.get(feature, settings.AI_DEFAULT_MODEL)
 
         used = self._get_monthly_usage(user)
         limit = self._get_limit(user)

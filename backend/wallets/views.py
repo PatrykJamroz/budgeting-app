@@ -783,24 +783,13 @@ class CSVCategorizeView(APIView):
         # Apply the user's learned rules first (longest keyword wins) — these
         # skip the LLM entirely, so known merchants are free, instant, and
         # consistent. Only truly-unknown descriptions go to the model.
-        rules = list(
-            ImportCategoryRule.objects.filter(user=request.user).select_related("category")
-        )
-        rules.sort(key=lambda r: len(r.keyword), reverse=True)
-
-        def match_rule(signature):
-            haystack = signature.lower()
-            for rule in rules:
-                if rule.keyword in haystack:
-                    return rule
-            return None
-
         resolved = {}   # key -> (category, keyword, source)
         to_llm = []
         for u in uniques:
-            rule = match_rule(u["signature"])
-            if rule is not None:
-                resolved[u["key"]] = (rule.category, rule.keyword, "rule")
+            match = service.match_rule(u["signature"])
+            if match is not None:
+                keyword, category = match
+                resolved[u["key"]] = (category, keyword, "rule")
             else:
                 to_llm.append((u["key"], u["signature"]))
 
