@@ -236,6 +236,11 @@ class Transaction(models.Model):
         UserTransactionTag, related_name="transactions", blank=True
     )
     transfer_ref = models.UUIDField(null=True, blank=True, db_index=True)
+    # Money the user expects to get back for this transaction (a return, friends
+    # paying their share). Open while refund_received < refund_expected.
+    # "Not coming" closes it by lowering refund_expected to refund_received.
+    refund_expected = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    refund_received = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     transfer_peer = models.ForeignKey(
         'self',
         null=True,

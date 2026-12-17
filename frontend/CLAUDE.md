@@ -9,6 +9,7 @@ frontend/
 ├── app/                    Next.js App Router pages
 │   ├── dashboard/page.tsx  Wallet list
 │   ├── wallet/[id]/page.tsx  Wallet detail + transaction table
+│   ├── wallet/[id]/catch-up/page.tsx  Fast multi-day entry (CatchUpEntryLine + lib/quickEntry.ts)
 │   ├── login/page.tsx
 │   └── settings/page.tsx
 ├── components/
