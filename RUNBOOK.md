@@ -28,69 +28,13 @@ FORCE=1 ~/.budgeting-app/deploy/deploy.sh
 
 Each deploy also installs changed files from `deploy/`: the service files go to `~/.config/systemd/user/`, and `deploy.sh` replaces the copy that cron runs. So a change to `deploy/` reaches the PC with the next push.
 
-The services start with your user session. To make them start at boot without a login, run this once on the PC:
+Linger is on for user `pj`, so the services start at boot without a login.
 
-```bash
-sudo loginctl enable-linger pj
-```
+## Setup and manual runs
 
-## First-time setup
+For first-time setup and day-to-day commands, read `README.md`. Updates reach the PC by auto-deploy. On the PC, do not create `frontend/.env.local` with `NEXT_PUBLIC_API_URL`, because that skips the forwarding to Django.
 
-```bash
-# 1. Clone
-git clone <repo-url> budgeting-app && cd budgeting-app
-
-# 2. Backend
-cd backend
-python3.13 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-
-# 3. Configure backend env
-cp .env.example .env
-#   Edit .env: set SECRET_KEY (run the generator below), add the mini PC's
-#   LAN IP to ALLOWED_HOSTS and CORS_ALLOWED_ORIGINS.
-python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
-
-# 4. DB + first user
-python manage.py migrate
-python manage.py createsuperuser        # this is your login
-python manage.py seed_categories        # optional: default categories
-
-# 5. Frontend
-cd ../frontend
-pnpm install
-#   No .env.local needed: the frontend forwards /api/ to Django on localhost:8100.
-```
-
-## Run (two terminals / two tmux panes)
-
-```bash
-# Terminal 1 — backend, bound to all interfaces for LAN access
-cd backend && source venv/bin/activate
-python manage.py runserver 0.0.0.0:8100
-
-# Terminal 2 — frontend
-cd frontend
-pnpm dev -- -H 0.0.0.0
-```
-
-Open `http://<mini-pc-ip>:3100` from any device on the LAN. Health check: `curl http://<mini-pc-ip>:8100/api/health/` → `{"status": "ok"}`.
-
-## Find the mini PC's LAN IP
-
-```bash
-ip addr show | grep 'inet ' | grep -v 127.0.0.1
-```
-
-## Updating after a git pull
-
-```bash
-cd backend && source venv/bin/activate
-pip install -r requirements.txt
-python manage.py migrate
-cd ../frontend && pnpm install
-```
+To find the PC's LAN address, run `ip addr show | grep 'inet ' | grep -v 127.0.0.1` on the PC.
 
 ## Backups & restore
 

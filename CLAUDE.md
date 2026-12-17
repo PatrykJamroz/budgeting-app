@@ -154,11 +154,6 @@ On the home PC, cron runs `backup_db` nightly. A launchd agent on the Mac (`scri
 
 Supported: `usd`, `eur`, `gbp`, `pln`. A transaction's currency must match its wallet's currency (enforced in `TransactionSerializer.validate()`).
 
-## Pending Features
+## Backlog
 
-Next up (see ROADMAP.md for full build order):
-- AI auto-categorization, receipt scan, budget recommendations, chat
-- Over-budget alerts
-- Auth & account management
-- Feature flags
-- Production readiness
+All open work (next features, later items, UI polish, ideas) is in `BACKLOG.md`. Add new ideas there, not in other files.

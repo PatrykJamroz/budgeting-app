@@ -1,6 +1,6 @@
 # Budgeting App
 
-Django REST Framework backend + Next.js frontend. See [CLAUDE.md](CLAUDE.md) for architecture, [RUNBOOK.md](RUNBOOK.md) for LAN self-host deploy. This file = command cheat sheet.
+Django REST Framework backend + Next.js frontend. See [CLAUDE.md](CLAUDE.md) for architecture, [BACKLOG.md](BACKLOG.md) for open work, [RUNBOOK.md](RUNBOOK.md) for deploy and backups. This file = command cheat sheet.
 
 ## First-time setup
 
@@ -18,7 +18,7 @@ python manage.py seed_categories   # optional: default categories
 # Frontend
 cd ../frontend
 pnpm install
-cp .env.example .env.local         # edit: NEXT_PUBLIC_API_URL
+# No .env.local needed: the frontend forwards /api/ to Django on localhost:8100
 ```
 
 Generate a `SECRET_KEY`:
