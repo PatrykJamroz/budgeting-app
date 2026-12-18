@@ -41,6 +41,7 @@ import { BudgetManagementDialog } from "@/components/BudgetManagementDialog";
 import { SavingsGoalsPanel } from "@/components/SavingsGoalsPanel";
 import { DeleteWalletDialog } from "@/components/DeleteWalletDialog";
 import { WalletDialog } from "@/components/WalletDialog";
+import { Stat } from "@/components/AppShell";
 import {
   Category, ImportRule, SearchFilters, Tag, Transaction, TransactionSearchResponse, Wallet,
 } from "@/models/wallets";
@@ -964,15 +965,6 @@ export default function WalletPage() {
       />
       <WalletDialog open={editWalletOpen} onOpenChange={setEditWalletOpen} wallet={wallet} onSaved={fetchWallet} />
     </ProtectedRoute>
-  );
-}
-
-function Stat({ label, value, className }: { label: React.ReactNode; value: string; className?: string }) {
-  return (
-    <div className="min-w-0 border-l px-3 py-3 first:border-l-0 sm:px-5">
-      <div className="truncate text-xs text-muted-foreground">{label}</div>
-      <div className={`whitespace-nowrap font-mono text-[13px] font-semibold tabular-nums sm:text-lg ${className ?? ""}`}>{value}</div>
-    </div>
   );
 }
 

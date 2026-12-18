@@ -4,20 +4,23 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import { axiosInstance } from "@/api/axiosInstance";
 import { useEffect, useState } from "react";
 import { UserDashboardResponse, Wallet, Currency } from "@/models/wallets";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { useAuthContext } from "@/contexts/AuthProvider";
-import { Wallet as WalletIcon, Plus, Trash2, AlertCircle, RefreshCw } from "lucide-react";
+import { Plus, Trash2, AlertCircle, RefreshCw, ChevronRight } from "lucide-react";
 import axios from "axios";
-import { UserMenu } from "@/components/UserMenu";
-import { MetricsSummaryCards } from "@/components/MetricsSummaryCards";
+import {
+    AppShell, EXPENSE_TEXT, HeadlineFigure, INCOME_TEXT, PageMessage, Panel, PanelHeader, Stat,
+} from "@/components/AppShell";
 import { CategoryBreakdown } from "@/components/CategoryBreakdown";
 import { MonthlyTrendChart } from "@/components/MonthlyTrendChart";
 import { formatCurrency, getLocaleCurrency } from "@/lib/currency";
+import { dayLabel, MONTH_NAMES } from "@/lib/dates";
 import { getProfile, patchProfile } from "@/api/profile";
 import { WalletDialog } from "@/components/WalletDialog";
 import { DeleteWalletDialog } from "@/components/DeleteWalletDialog";
+
+const CURRENCIES: Currency[] = ["usd", "eur", "gbp", "pln"];
 
 export default function DashboardPage() {
     const { session } = useAuthContext();
@@ -96,150 +99,150 @@ export default function DashboardPage() {
         }
     }, [session]);
 
+    const now = new Date();
+    const monthName = `${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
+    const summary = dashboard?.summary;
+    const net = Number(summary?.net_this_month ?? 0);
+
+    if (isLoading && wallets.length === 0 && !loadError) {
+        return (
+            <ProtectedRoute>
+                <PageMessage loading />
+            </ProtectedRoute>
+        );
+    }
+
     return (
         <ProtectedRoute>
-            <div className="min-h-screen bg-gray-50">
-                <header className="bg-white shadow-sm">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-                        <div className="flex justify-between items-center">
-                            <div>
-                                <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-                                <p className="text-sm text-gray-500">Welcome back, {session?.user.username}</p>
-                            </div>
-                            <UserMenu />
-                        </div>
-                    </div>
-                </header>
-
-                <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-                    {loadError && !isLoading ? (
-                        <Card>
-                            <CardContent className="py-12">
-                                <div className="text-center">
-                                    <AlertCircle className="mx-auto h-12 w-12 text-red-400" />
-                                    <h3 className="mt-2 text-sm font-medium text-gray-900">
-                                        Could not load your data
-                                    </h3>
-                                    <p className="mt-1 text-sm text-gray-500">{loadError}</p>
-                                    <div className="mt-6">
-                                        <Button onClick={loadAll}>
-                                            <RefreshCw className="mr-2 h-4 w-4" />
-                                            Try again
-                                        </Button>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ) : (
+            <AppShell
+                left={<h1 className="text-base font-bold">All wallets</h1>}
+                right={
+                    <Button variant="outline" size="sm" onClick={() => setWalletDialogOpen(true)}>
+                        <Plus className="mr-1.5 h-4 w-4" /> New wallet
+                    </Button>
+                }
+            >
+                {loadError ? (
+                    <Panel className="flex flex-col items-center gap-2 px-5 py-12 text-center">
+                        <AlertCircle className="h-8 w-8 text-red-600" />
+                        <h2 className="font-semibold">Could not load your data</h2>
+                        <p className="text-muted-foreground">{loadError}</p>
+                        <Button className="mt-3" onClick={loadAll}>
+                            <RefreshCw className="mr-2 h-4 w-4" /> Try again
+                        </Button>
+                    </Panel>
+                ) : (
                     <>
-                    {dashboardError && !isLoading && (
-                        <div className="flex items-center gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-700">
-                            <AlertCircle className="h-4 w-4 shrink-0" />
-                            The summary could not be loaded. Your wallets are below.
-                            <Button variant="link" className="h-auto p-0 text-amber-800" onClick={loadAll}>
-                                Try again
-                            </Button>
-                        </div>
-                    )}
-                    {dashboard ? (
-                        <>
-                            <MetricsSummaryCards
-                                summary={dashboard.summary}
-                                walletCount={wallets.length}
-                                baseCurrency={baseCurrency}
-                                onCurrencyChange={handleCurrencyChange}
+                        <div className="flex flex-wrap items-end justify-between gap-4">
+                            <HeadlineFigure
+                                label="Total balance"
+                                value={summary ? formatCurrency(summary.total_balance, baseCurrency) : "—"}
+                                extra={
+                                    <select
+                                        aria-label="Currency for totals"
+                                        className="h-6 rounded-md border bg-white px-1 text-xs font-medium"
+                                        value={baseCurrency}
+                                        onChange={(e) => handleCurrencyChange(e.target.value as Currency)}
+                                    >
+                                        {CURRENCIES.map((c) => (
+                                            <option key={c} value={c}>{c.toUpperCase()}</option>
+                                        ))}
+                                    </select>
+                                }
                             />
-
-                            <div className="grid gap-6 lg:grid-cols-2">
-                                <MonthlyTrendChart data={dashboard.monthly_trend} />
-                                <CategoryBreakdown data={dashboard.spending_by_category} />
-                            </div>
-                        </>
-                    ) : isLoading ? (
-                        <div className="text-center py-12">
-                            <p className="text-gray-500">Loading dashboard…</p>
-                        </div>
-                    ) : null}
-
-                    <div>
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-xl font-semibold">Your Wallets</h2>
-                            <Button onClick={() => setWalletDialogOpen(true)}>
-                                <Plus className="mr-2 h-4 w-4" />
-                                New Wallet
-                            </Button>
+                            <p className="text-[13px] text-muted-foreground">
+                                Across {wallets.length} wallet{wallets.length !== 1 ? "s" : ""}, converted to {baseCurrency.toUpperCase()}
+                            </p>
                         </div>
 
-                        {isLoading ? (
-                            <div className="text-center py-12">
-                                <p className="text-gray-500">Loading wallets...</p>
+                        {dashboardError && (
+                            <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">
+                                <AlertCircle className="h-4 w-4 shrink-0" />
+                                The summary could not be loaded. Your wallets are below.
+                                <Button variant="link" className="h-auto p-0 text-amber-900" onClick={loadAll}>
+                                    Try again
+                                </Button>
                             </div>
-                        ) : wallets.length === 0 ? (
-                            <Card>
-                                <CardContent className="py-12">
-                                    <div className="text-center">
-                                        <WalletIcon className="mx-auto h-12 w-12 text-gray-400" />
-                                        <h3 className="mt-2 text-sm font-medium text-gray-900">No wallets</h3>
-                                        <p className="mt-1 text-sm text-gray-500">Get started by creating a new wallet.</p>
-                                        <div className="mt-6">
-                                            <Button onClick={() => setWalletDialogOpen(true)}>
-                                                <Plus className="mr-2 h-4 w-4" />
-                                                Create Wallet
+                        )}
+
+                        <div className="flex flex-wrap items-start gap-5">
+                            <div className="flex min-w-0 flex-[999_1_600px] flex-col gap-4">
+                                <Panel className="overflow-hidden">
+                                    <PanelHeader
+                                        title="Wallets"
+                                        note="Open one to log and review"
+                                    />
+                                    {wallets.length === 0 ? (
+                                        <div className="flex flex-col items-center gap-2 px-5 py-12 text-center">
+                                            <h3 className="font-semibold">No wallets yet</h3>
+                                            <p className="text-muted-foreground">A wallet holds the money you track: an account, cash, a card.</p>
+                                            <Button className="mt-3" onClick={() => setWalletDialogOpen(true)}>
+                                                <Plus className="mr-2 h-4 w-4" /> Create wallet
                                             </Button>
                                         </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        ) : (
-                            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                                {wallets.map((wallet) => (
-                                    <Card
-                                        key={wallet.id}
-                                        className="cursor-pointer hover:shadow-lg transition-shadow"
-                                        onClick={() => router.push(`/wallet/${wallet.id}`)}
-                                    >
-                                        <CardHeader>
-                                            <CardTitle className="flex items-center justify-between">
-                                                <span>{wallet.name}</span>
-                                                <div className="flex items-center gap-1">
+                                    ) : (
+                                        <ul>
+                                            {wallets.map((wallet) => (
+                                                <li key={wallet.id} className="group flex items-center border-t first:border-t-0 hover:bg-muted/50">
+                                                    <button
+                                                        className="flex min-w-0 flex-1 items-center gap-4 px-5 py-3.5 text-left"
+                                                        onClick={() => router.push(`/wallet/${wallet.id}`)}
+                                                    >
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="truncate font-semibold">{wallet.name}</div>
+                                                            <div className="text-xs text-muted-foreground">
+                                                                {wallet.currency.toUpperCase()} · {wallet.last_transaction_date
+                                                                    ? `Last entry ${dayLabel(wallet.last_transaction_date)}.${wallet.last_transaction_date.slice(0, 4)}`
+                                                                    : "No entries yet"}
+                                                            </div>
+                                                        </div>
+                                                        <span className={`whitespace-nowrap font-mono text-base font-semibold tabular-nums ${Number(wallet.balance) < 0 ? EXPENSE_TEXT : ""}`}>
+                                                            {formatCurrency(wallet.balance, wallet.currency)}
+                                                        </span>
+                                                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                                    </button>
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        className="h-7 w-7 text-gray-400 hover:text-red-500"
-                                                        onClick={(e) => { e.stopPropagation(); setDeleteTarget(wallet); }}
+                                                        className="mr-3 h-8 w-8 text-muted-foreground opacity-0 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100"
+                                                        aria-label={`Delete ${wallet.name}`}
+                                                        onClick={() => setDeleteTarget(wallet)}
                                                     >
                                                         <Trash2 className="h-4 w-4" />
                                                     </Button>
-                                                    <WalletIcon className="h-5 w-5 text-gray-400" />
-                                                </div>
-                                            </CardTitle>
-                                            <CardDescription>
-                                                Currency: {wallet.currency.toUpperCase()}
-                                            </CardDescription>
-                                        </CardHeader>
-                                        <CardContent>
-                                            <div className="space-y-2">
-                                                <div className="flex justify-between">
-                                                    <span className="text-sm text-gray-500">Balance:</span>
-                                                    <span className={`text-sm font-semibold ${Number(wallet.balance) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                                        {formatCurrency(wallet.balance, wallet.currency)}
-                                                    </span>
-                                                </div>
-                                                <div className="flex justify-between">
-                                                    <span className="text-sm text-gray-500">Initial Value:</span>
-                                                    <span className="text-sm">{formatCurrency(wallet.initial_value, wallet.currency)}</span>
-                                                </div>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
-                                ))}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </Panel>
+
+                                {summary && (
+                                    <Panel className="overflow-hidden">
+                                        <PanelHeader title={monthName} note={`All wallets, in ${baseCurrency.toUpperCase()}`} />
+                                        <div className="grid grid-cols-3">
+                                            <Stat label="Income" value={formatCurrency(summary.total_income_this_month, baseCurrency)} className={INCOME_TEXT} />
+                                            <Stat label="Expenses" value={formatCurrency(summary.total_expenses_this_month, baseCurrency)} className={EXPENSE_TEXT} />
+                                            <Stat
+                                                label="Net this month"
+                                                value={`${net > 0 ? "+" : ""}${formatCurrency(net, baseCurrency)}`}
+                                                className={net < 0 ? EXPENSE_TEXT : ""}
+                                            />
+                                        </div>
+                                    </Panel>
+                                )}
+
+                                {dashboard && <MonthlyTrendChart data={dashboard.monthly_trend} />}
                             </div>
-                        )}
-                    </div>
+
+                            <aside className="flex w-full flex-[1_1_300px] flex-col gap-3.5 lg:max-w-[380px]">
+                                {dashboard && (
+                                    <CategoryBreakdown data={dashboard.spending_by_category} />
+                                )}
+                            </aside>
+                        </div>
                     </>
-                    )}
-                </main>
-            </div>
+                )}
+            </AppShell>
             <WalletDialog
                 open={walletDialogOpen}
                 onOpenChange={setWalletDialogOpen}
