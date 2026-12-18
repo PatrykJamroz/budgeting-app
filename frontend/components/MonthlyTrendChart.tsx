@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel, PanelHeader } from "@/components/AppShell";
 import {
   ChartConfig,
   ChartContainer,
@@ -10,7 +10,6 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { MonthlyTrendPoint } from "@/models/wallets";
-import { LineChart as LineChartIcon } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
 interface MonthlyTrendChartProps {
@@ -18,9 +17,9 @@ interface MonthlyTrendChartProps {
 }
 
 const chartConfig = {
-  income: { label: "Income", color: "#16A34A" },
-  expenses: { label: "Expenses", color: "#DC2626" },
-  net: { label: "Net", color: "#2563EB" },
+  income: { label: "Income", color: "#2F7D5B" },
+  expenses: { label: "Expenses", color: "#B91C1C" },
+  net: { label: "Net", color: "#6B6A63" },
 } satisfies ChartConfig;
 
 function formatMonthLabel(month: string): string {
@@ -39,17 +38,11 @@ export function MonthlyTrendChart({ data }: MonthlyTrendChartProps) {
   }));
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <LineChartIcon className="h-5 w-5 text-muted-foreground" />
-          Monthly Trend
-        </CardTitle>
-        <CardDescription>Last 6 months</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Panel>
+      <PanelHeader title="Monthly trend" note="Last 6 months" />
+      <div className="px-5 py-4">
         {points.length < 2 ? (
-          <p className="text-sm text-gray-500 py-8 text-center">
+          <p className="py-8 text-center text-muted-foreground">
             Add more transactions to see your trend.
           </p>
         ) : (
@@ -85,7 +78,7 @@ export function MonthlyTrendChart({ data }: MonthlyTrendChartProps) {
             </LineChart>
           </ChartContainer>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }

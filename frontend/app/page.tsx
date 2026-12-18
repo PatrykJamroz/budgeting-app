@@ -3,6 +3,7 @@
 import { useAuthContext } from "@/contexts/AuthProvider";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { PageMessage } from "@/components/AppShell";
 
 export default function Home() {
   const { session, isLoading } = useAuthContext();
@@ -19,8 +20,6 @@ export default function Home() {
   }, [session, isLoading, router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center">
-      <p className="text-gray-500">Loading...</p>
-    </div>
+    <PageMessage loading />
   );
 }

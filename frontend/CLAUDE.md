@@ -7,7 +7,7 @@ Next.js 15 (App Router), TypeScript, Tailwind CSS, shadcn/ui component library.
 ```
 frontend/
 ├── app/                    Next.js App Router pages
-│   ├── dashboard/page.tsx  Wallet list
+│   ├── dashboard/page.tsx  All wallets: total balance, wallet list, this month, trend, spending by category
 │   ├── wallet/[id]/page.tsx  Wallet page: quick entry line, day-grouped list, side column
 │   ├── wallet/[id]/catch-up/page.tsx  Redirects old links to the wallet page
 │   ├── login/page.tsx
@@ -67,6 +67,8 @@ CSVParseResponse, CSVExecuteResponse, CSVColumnMapping, AmountConfig, FilterRule
 Amount is always signed: **positive = income, negative = expense**.
 
 ## UI Components
+
+Every page uses the wallet page's look: a beige page (`#F5F4EF`), a white top bar, white rounded panels, and money in a monospace font (green for income, red for expenses). The pieces are in `components/AppShell.tsx`: `AppShell` (top bar and page width), `Panel` and `PanelHeader`, `Stat` (one figure in an Income / Expenses / Net row), `HeadlineFigure` and `PageMessage` (loading and error screens). Use them for a new page instead of shadcn `Card`.
 
 shadcn/ui primitives live in `components/ui/`. Install new ones with:
 ```bash

@@ -3,6 +3,7 @@
 import { useAuthContext } from '@/contexts/AuthProvider';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { PageMessage } from '@/components/AppShell';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
@@ -20,11 +21,7 @@ const ProtectedRoute = (props: ProtectedRouteProps) => {
     }, [session, isLoading, router, pathname]);
 
     if (isLoading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <p className="text-gray-500">Loading...</p>
-            </div>
-        );
+        return <PageMessage loading />;
     }
 
     if (!session) {

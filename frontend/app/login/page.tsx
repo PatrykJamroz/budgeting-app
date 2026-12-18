@@ -3,7 +3,7 @@
 import { useAuthContext } from "@/contexts/AuthProvider";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, FormEvent, Suspense } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PAGE_BG } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -43,15 +43,13 @@ function LoginForm() {
     }
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
-            <Card className="w-full max-w-md">
-                <CardHeader className="space-y-1">
-                    <CardTitle className="text-2xl font-bold text-center">Welcome Back</CardTitle>
-                    <CardDescription className="text-center">
-                        Enter your credentials to access your account
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
+        <div className={`flex min-h-screen items-center justify-center p-4 text-sm ${PAGE_BG}`}>
+            <section className="w-full max-w-sm rounded-2xl border bg-white p-6">
+                <div className="mb-5">
+                    <h1 className="text-xl font-bold">Sign in</h1>
+                    <p className="text-muted-foreground">Your budget, on your home server.</p>
+                </div>
+                <div>
                     <form onSubmit={handleSubmit} className="space-y-4" suppressHydrationWarning>
                         <div className="space-y-2">
                             <Label htmlFor="username">Username</Label>
@@ -59,7 +57,7 @@ function LoginForm() {
                                 id="username"
                                 name="username"
                                 type="text"
-                                placeholder="Enter your username"
+                                autoComplete="username"
                                 required
                                 disabled={isLoading}
                             />
@@ -70,13 +68,13 @@ function LoginForm() {
                                 id="password"
                                 name="password"
                                 type="password"
-                                placeholder="Enter your password"
+                                autoComplete="current-password"
                                 required
                                 disabled={isLoading}
                             />
                         </div>
                         {error && (
-                            <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
+                            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
                                 {error}
                             </div>
                         )}
@@ -85,11 +83,11 @@ function LoginForm() {
                             className="w-full"
                             disabled={isLoading}
                         >
-                            {isLoading ? "Signing in..." : "Sign In"}
+                            {isLoading ? "Signing in…" : "Sign in"}
                         </Button>
                     </form>
-                </CardContent>
-            </Card>
+                </div>
+            </section>
         </div>
     );
 }
@@ -97,9 +95,7 @@ function LoginForm() {
 export default function LoginPage() {
     return (
         <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
-                <p className="text-gray-500">Loading...</p>
-            </div>
+            <div className={`min-h-screen ${PAGE_BG}`} />
         }>
             <LoginForm />
         </Suspense>

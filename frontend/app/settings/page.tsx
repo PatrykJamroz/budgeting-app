@@ -5,19 +5,10 @@ import { useRouter } from "next/navigation";
 import { axiosInstance } from "@/api/axiosInstance";
 import { toast } from "sonner";
 import ProtectedRoute from "@/components/ProtectedRoute";
-import { UserMenu } from "@/components/UserMenu";
+import { AppShell, Panel, PanelHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -25,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowLeft, Plus, Edit, Trash2, Tags, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff } from "lucide-react";
 import { Category, Tag } from "@/models/wallets";
 import { IconPicker, DynamicIcon } from "@/components/IconPicker";
 import { ColorPicker } from "@/components/ColorPicker";
@@ -254,300 +245,106 @@ export default function SettingsPage() {
     }
   }
 
+  const tabClass =
+    "w-full justify-start rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground data-[state=active]:bg-white data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:ring-1 data-[state=active]:ring-border";
+
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-gray-50">
-        <header className="bg-white shadow-sm">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <div className="flex justify-between items-center">
-              <div className="flex items-center gap-4">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => router.push("/dashboard")}
-                >
-                  <ArrowLeft className="mr-2 h-4 w-4" /> Back to Dashboard
-                </Button>
-              </div>
-              <UserMenu />
-            </div>
-            <div className="mt-4">
-              <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
-              <p className="text-sm text-gray-500">Manage your categories, tags, and preferences</p>
-            </div>
-          </div>
-        </header>
+      <AppShell
+        left={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => (window.history.length > 1 ? router.back() : router.push("/dashboard"))}
+            >
+              <ArrowLeft className="mr-1.5 h-4 w-4" /> Back
+            </Button>
+            <h1 className="text-base font-bold">Settings</h1>
+          </>
+        }
+      >
+        <Tabs defaultValue="categories" orientation="vertical" className="flex items-start gap-5">
+          <TabsList className="flex h-auto w-52 shrink-0 flex-col items-stretch gap-1 bg-transparent p-0">
+            <TabsTrigger value="categories" className={tabClass}>Categories</TabsTrigger>
+            <TabsTrigger value="tags" className={tabClass}>Tags</TabsTrigger>
+            <TabsTrigger value="recurring" className={tabClass}>Recurring</TabsTrigger>
+            <TabsTrigger value="rules" className={tabClass}>Rules</TabsTrigger>
+          </TabsList>
 
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <Tabs defaultValue="categories">
-            <TabsList className="mb-6">
-              <TabsTrigger value="categories">Categories</TabsTrigger>
-              <TabsTrigger value="tags">Tags</TabsTrigger>
-              <TabsTrigger value="recurring">Recurring</TabsTrigger>
-              <TabsTrigger value="rules">Rules</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="categories">
-            {/* Categories Section */}
-            <Card>
-              <CardHeader>
-                <div className="flex justify-between items-center">
-                  <div>
-                    <CardTitle className="flex items-center gap-2">
-                      <Tags className="h-5 w-5" />
-                      Categories
-                    </CardTitle>
-                    <CardDescription>
-                      Manage your transaction categories. Toggle visibility to show/hide in dropdowns.
-                    </CardDescription>
-                  </div>
-                  <Button onClick={handleAddCategory}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Category
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {isLoading ? (
-                  <div className="text-center py-8">
-                    <p className="text-gray-500">Loading categories...</p>
-                  </div>
-                ) : categories.length === 0 ? (
-                  <div className="text-center py-8">
-                    <Tags className="mx-auto h-12 w-12 text-gray-400" />
-                    <h3 className="mt-2 text-sm font-medium text-gray-900">No categories</h3>
-                    <p className="mt-1 text-sm text-gray-500">Create categories to organize your transactions.</p>
-                    <div className="mt-4">
-                      <Button onClick={handleAddCategory}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Create Category
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Category</TableHead>
-                        <TableHead>Color</TableHead>
-                        <TableHead>Visible</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {categories.map((category) => (
-                        <TableRow
-                          key={category.id}
-                          className={!category.is_visible ? "opacity-50" : ""}
-                        >
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <div
-                                className="w-8 h-8 rounded flex items-center justify-center"
-                                style={{ backgroundColor: category.color + "20" }}
-                              >
-                                <DynamicIcon
-                                  name={category.icon || "circle"}
-                                  className="h-4 w-4"
-                                  style={{ color: category.color }}
-                                />
-                              </div>
-                              <span className="font-medium">{category.name}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div
-                              className="w-6 h-6 rounded border"
-                              style={{ backgroundColor: category.color }}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleToggleCategoryVisibility(category)}
-                              title={category.is_visible ? "Hide from dropdowns" : "Show in dropdowns"}
-                            >
-                              {category.is_visible ? (
-                                <Eye className="h-4 w-4" />
-                              ) : (
-                                <EyeOff className="h-4 w-4 text-muted-foreground" />
-                              )}
-                            </Button>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleEditCategory(category)}
-                              >
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleDeleteCategory(category)}
-                              >
-                                <Trash2 className="h-4 w-4 text-red-600" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
+          <div className="min-w-0 flex-1">
+            <TabsContent value="categories" className="mt-0">
+              <Panel className="overflow-hidden">
+                <PanelHeader
+                  title="Categories"
+                  note="Hidden ones stay on old entries but leave the pickers."
+                  actions={
+                    <Button size="sm" onClick={handleAddCategory}>
+                      <Plus className="mr-1.5 h-4 w-4" /> Add category
+                    </Button>
+                  }
+                />
+                <LabelList
+                  loading={isLoading}
+                  items={categories}
+                  fallbackIcon="circle"
+                  emptyText="No categories yet. Add one to sort your entries."
+                  onToggle={handleToggleCategoryVisibility}
+                  onEdit={handleEditCategory}
+                  onDelete={handleDeleteCategory}
+                />
+              </Panel>
             </TabsContent>
 
-            <TabsContent value="tags">
-            {/* Tags Section */}
-            <Card>
-              <CardHeader>
-                <div className="flex justify-between items-center">
-                  <div>
-                    <CardTitle className="flex items-center gap-2">
-                      <Tags className="h-5 w-5" />
-                      Tags
-                    </CardTitle>
-                    <CardDescription>
-                      Manage your transaction tags. Tags allow multiple labels per transaction.
-                    </CardDescription>
-                  </div>
-                  <Button onClick={handleAddTag}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Tag
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {isLoading ? (
-                  <div className="text-center py-8">
-                    <p className="text-gray-500">Loading tags...</p>
-                  </div>
-                ) : tags.length === 0 ? (
-                  <div className="text-center py-8">
-                    <Tags className="mx-auto h-12 w-12 text-gray-400" />
-                    <h3 className="mt-2 text-sm font-medium text-gray-900">No tags</h3>
-                    <p className="mt-1 text-sm text-gray-500">Create tags to label your transactions.</p>
-                    <div className="mt-4">
-                      <Button onClick={handleAddTag}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Create Tag
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Tag</TableHead>
-                        <TableHead>Color</TableHead>
-                        <TableHead>Visible</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {tags.map((tag) => (
-                        <TableRow
-                          key={tag.id}
-                          className={!tag.is_visible ? "opacity-50" : ""}
-                        >
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <div
-                                className="w-8 h-8 rounded flex items-center justify-center"
-                                style={{ backgroundColor: tag.color + "20" }}
-                              >
-                                <DynamicIcon
-                                  name={tag.icon || "tag"}
-                                  className="h-4 w-4"
-                                  style={{ color: tag.color }}
-                                />
-                              </div>
-                              <span className="font-medium">{tag.name}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div
-                              className="w-6 h-6 rounded border"
-                              style={{ backgroundColor: tag.color }}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleToggleTagVisibility(tag)}
-                              title={tag.is_visible ? "Hide from dropdowns" : "Show in dropdowns"}
-                            >
-                              {tag.is_visible ? (
-                                <Eye className="h-4 w-4" />
-                              ) : (
-                                <EyeOff className="h-4 w-4 text-muted-foreground" />
-                              )}
-                            </Button>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleEditTag(tag)}
-                              >
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleDeleteTag(tag)}
-                              >
-                                <Trash2 className="h-4 w-4 text-red-600" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
+            <TabsContent value="tags" className="mt-0">
+              <Panel className="overflow-hidden">
+                <PanelHeader
+                  title="Tags"
+                  note="An entry can have many tags."
+                  actions={
+                    <Button size="sm" onClick={handleAddTag}>
+                      <Plus className="mr-1.5 h-4 w-4" /> Add tag
+                    </Button>
+                  }
+                />
+                <LabelList
+                  loading={isLoading}
+                  items={tags}
+                  fallbackIcon="tag"
+                  emptyText="No tags yet. Type #name in an entry to make one."
+                  onToggle={handleToggleTagVisibility}
+                  onEdit={handleEditTag}
+                  onDelete={handleDeleteTag}
+                />
+              </Panel>
             </TabsContent>
 
-            <TabsContent value="recurring">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Recurring Transactions</CardTitle>
-                  <CardDescription>
-                    Templates that auto-generate transactions on a schedule. Create them by toggling &ldquo;Make this recurring&rdquo; when adding a transaction.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
+            <TabsContent value="recurring" className="mt-0">
+              <Panel className="overflow-hidden">
+                <PanelHeader title="Recurring transactions" />
+                <p className="px-5 pt-3 text-muted-foreground">
+                  Templates that add entries on a schedule.
+                </p>
+                <div className="px-5 pb-4">
                   <RecurringSettingsSection />
-                </CardContent>
-              </Card>
+                </div>
+              </Panel>
             </TabsContent>
 
-            <TabsContent value="rules">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Categorization Rules</CardTitle>
-                  <CardDescription>
-                    What the app learned from you. During a CSV import, a transaction whose text
-                    contains a keyword gets its category before the AI is asked.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
+            <TabsContent value="rules" className="mt-0">
+              <Panel className="overflow-hidden">
+                <PanelHeader title="Category rules" />
+                <p className="px-5 pt-3 text-muted-foreground">
+                  What the app learned from you. An entry or an imported row whose text contains a keyword gets that
+                  category.
+                </p>
+                <div className="px-5 py-4">
                   <ImportRulesSection categories={categories} />
-                </CardContent>
-              </Card>
+                </div>
+              </Panel>
             </TabsContent>
-          </Tabs>
-        </main>
-      </div>
+          </div>
+        </Tabs>
+      </AppShell>
 
       {/* Category Dialog */}
       <Dialog open={categoryDialogOpen} onOpenChange={setCategoryDialogOpen}>
@@ -687,5 +484,72 @@ export default function SettingsPage() {
         </DialogContent>
       </Dialog>
     </ProtectedRoute>
+  );
+}
+
+type LabelItem = { id: string; name: string; icon?: string | null; color?: string | null; is_visible: boolean };
+
+/** Categories or tags as rows: icon, name, and show / edit / delete buttons. */
+function LabelList<T extends LabelItem>({
+  loading,
+  items,
+  fallbackIcon,
+  emptyText,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  loading: boolean;
+  items: T[];
+  fallbackIcon: string;
+  emptyText: string;
+  onToggle: (item: T) => void;
+  onEdit: (item: T) => void;
+  onDelete: (item: T) => void;
+}) {
+  if (loading) return <p className="px-5 py-10 text-center text-muted-foreground">Loading…</p>;
+  if (items.length === 0) return <p className="px-5 py-10 text-center text-muted-foreground">{emptyText}</p>;
+  return (
+    <ul>
+      {items.map((item) => {
+        const color = item.color || "#6B7280";
+        return (
+          <li key={item.id} className="flex items-center gap-3 border-t px-5 py-2 first:border-t-0 hover:bg-muted/40">
+            <span
+              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${item.is_visible ? "" : "opacity-50"}`}
+              style={{ backgroundColor: color + "20", color }}
+            >
+              <DynamicIcon name={item.icon || fallbackIcon} className="h-4 w-4" />
+            </span>
+            <span className={`min-w-0 flex-1 truncate font-medium ${item.is_visible ? "" : "text-muted-foreground"}`}>
+              {item.name}
+            </span>
+            {!item.is_visible && <span className="text-xs text-muted-foreground">Hidden</span>}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => onToggle(item)}
+              aria-label={item.is_visible ? `Hide ${item.name}` : `Show ${item.name}`}
+              title={item.is_visible ? "Hide from pickers" : "Show in pickers"}
+            >
+              {item.is_visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-muted-foreground" />}
+            </Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(item)} aria-label={`Edit ${item.name}`}>
+              <Pencil className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-red-600"
+              onClick={() => onDelete(item)}
+              aria-label={`Delete ${item.name}`}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
