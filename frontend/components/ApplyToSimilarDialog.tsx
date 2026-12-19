@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Trans, useTranslation } from "react-i18next";
 import { axiosInstance } from "@/api/axiosInstance";
 import { ApplyRuleResult } from "@/models/wallets";
 import {
@@ -41,6 +42,7 @@ export function ApplyToSimilarDialog({
   categoryName,
   onApplied,
 }: ApplyToSimilarDialogProps) {
+  const { t } = useTranslation();
   const [keyword, setKeyword] = useState("");
   const [includeCategorized, setIncludeCategorized] = useState(false);
   const [preview, setPreview] = useState<ApplyRuleResult | null>(null);
@@ -93,14 +95,14 @@ export function ApplyToSimilarDialog({
       });
       toast.success(
         res.data.updated > 0
-          ? `Moved ${res.data.updated} transaction${res.data.updated === 1 ? "" : "s"} to ${categoryName}. Rule saved.`
-          : `Rule saved: "${res.data.keyword}" goes to ${categoryName}.`
+          ? t("wallet.similar.moved", { count: res.data.updated, category: categoryName })
+          : t("wallet.similar.ruleSaved", { keyword: res.data.keyword, category: categoryName })
       );
       if (res.data.updated > 0) onApplied();
       onOpenChange(false);
     } catch (err) {
       console.error("Failed to apply rule:", err);
-      toast.error("Could not apply the rule");
+      toast.error(t("wallet.similar.applyFailed"));
     } finally {
       setIsApplying(false);
     }
@@ -112,32 +114,34 @@ export function ApplyToSimilarDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[460px]">
         <DialogHeader>
-          <DialogTitle>Do the same for similar transactions?</DialogTitle>
+          <DialogTitle>{t("wallet.similar.title")}</DialogTitle>
           <DialogDescription>
-            Transactions whose note contains the keyword go to{" "}
-            <span className="font-medium text-foreground">{categoryName}</span>. The keyword is
-            also remembered for future imports.
+            <Trans
+              i18nKey="wallet.similar.description"
+              values={{ category: categoryName }}
+              components={{ b: <span className="font-medium text-foreground" /> }}
+            />
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="apply-keyword">Keyword</Label>
+            <Label htmlFor="apply-keyword">{t("wallet.similar.keyword")}</Label>
             <Input
               id="apply-keyword"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="e.g. biedronka"
+              placeholder={t("wallet.similar.keywordPlaceholder")}
               autoFocus
             />
             <p className="text-xs text-muted-foreground">
-              Matches whole words only: &ldquo;dom&rdquo; does not match &ldquo;domestos&rdquo;.
+              {t("wallet.similar.wholeWords")}
             </p>
           </div>
 
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="apply-include" className="font-normal">
-              Also change transactions that already have a category
+              {t("wallet.similar.includeCategorized")}
             </Label>
             <Switch
               id="apply-include"
@@ -148,15 +152,15 @@ export function ApplyToSimilarDialog({
 
           <div className="rounded-md bg-muted p-3 text-sm">
             {preview === null ? (
-              <span className="text-muted-foreground">Counting…</span>
+              <span className="text-muted-foreground">{t("wallet.similar.counting")}</span>
             ) : matched === 0 ? (
               <span className="text-muted-foreground">
-                No other transactions match. The rule still helps future imports.
+                {t("wallet.similar.noMatch")}
               </span>
             ) : (
               <>
                 <p>
-                  {matched} transaction{matched === 1 ? "" : "s"} will change, for example:
+                  {t("wallet.similar.willChange", { count: matched })}
                 </p>
                 <ul className="mt-1 list-disc pl-5 text-muted-foreground">
                   {preview.samples.map((s, i) => (
@@ -170,14 +174,14 @@ export function ApplyToSimilarDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isApplying}>
-            Not now
+            {t("wallet.similar.notNow")}
           </Button>
           <Button onClick={handleApply} disabled={isApplying || !keyword.trim()}>
             {isApplying
-              ? "Saving…"
+              ? t("common.saving")
               : matched > 0
-                ? `Apply to ${matched} and remember`
-                : "Remember"}
+                ? t("wallet.similar.applyAndRemember", { count: matched })
+                : t("wallet.similar.remember")}
           </Button>
         </DialogFooter>
       </DialogContent>

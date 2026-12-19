@@ -12,10 +12,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Settings, LogOut } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 export function UserMenu() {
   const { session, logout } = useAuthContext();
   const router = useRouter();
+  const { t } = useTranslation();
 
   function handleLogout() {
     logout();
@@ -47,18 +49,18 @@ export function UserMenu() {
         <DropdownMenuLabel>
           <div className="flex flex-col space-y-1">
             <p className="text-sm font-medium">{session?.user.username}</p>
-            <p className="text-xs text-muted-foreground">Manage your account</p>
+            <p className="text-xs text-muted-foreground">{t("general.userMenu.manageAccount")}</p>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleSettings} className="cursor-pointer">
           <Settings className="mr-2 h-4 w-4" />
-          Settings
+          {t("common.settings")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-red-600 focus:text-red-600">
           <LogOut className="mr-2 h-4 w-4" />
-          Logout
+          {t("common.logout")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

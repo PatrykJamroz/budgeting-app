@@ -16,8 +16,39 @@ export function formatDateForAPI(date: Date): string {
 // Helpers for plain "YYYY-MM-DD" day strings. The API stores a transaction's
 // date as midnight UTC, so the first 10 characters of its ISO date are the day.
 
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+// Labels follow the UI language: pass `locale` from useLocale().
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Short weekday of a "YYYY-MM-DD" day: "Tue" / "Wt". */
+export function weekdayShort(day: string, locale = "en"): string {
+  const name = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" })
+    .format(new Date(day + "T00:00:00Z"))
+    .replace(/\.$/, "");
+  return capitalize(name);
+}
+
+/** Month name for month index 0-11: "December" / "Grudzień". */
+export function monthName(monthIndex: number, locale = "en"): string {
+  const name = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" })
+    .format(new Date(Date.UTC(2000, monthIndex, 1)));
+  return capitalize(name);
+}
+
+/** "December 2026" / "Grudzień 2026"; monthIndex is 0-11. */
+export function monthYearLabel(year: number, monthIndex: number, locale = "en"): string {
+  return `${monthName(monthIndex, locale)} ${year}`;
+}
+
+/** "Dec 2026" / "Gru 2026"; monthIndex is 0-11. */
+export function shortMonthYearLabel(year: number, monthIndex: number, locale = "en"): string {
+  const name = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" })
+    .format(new Date(Date.UTC(year, monthIndex, 1)))
+    .replace(/\.$/, "");
+  return `${capitalize(name)} ${year}`;
+}
 
 export function addDays(day: string, n: number): string {
   const d = new Date(day + "T00:00:00Z");
@@ -25,9 +56,9 @@ export function addDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** "Tue 10.11" */
-export function dayLabel(day: string): string {
-  return `${DOW[new Date(day + "T00:00:00Z").getUTCDay()]} ${day.slice(8, 10)}.${day.slice(5, 7)}`;
+/** "Tue 10.11" / "Wt 10.11" */
+export function dayLabel(day: string, locale = "en"): string {
+  return `${weekdayShort(day, locale)} ${day.slice(8, 10)}.${day.slice(5, 7)}`;
 }
 
 export function daysBetween(a: string, b: string): number {

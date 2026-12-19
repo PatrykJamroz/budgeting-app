@@ -7,7 +7,7 @@ Personal budgeting app with a Django REST Framework backend and Next.js 15 front
 ```
 budgeting-app/
 ├── backend/      Django 5.1 + DRF, Python 3.13, SQLite
-└── frontend/     Next.js 15, TypeScript, Tailwind, shadcn/ui
+└── frontend/     Next.js 15, TypeScript, Tailwind, shadcn/ui, i18next (English + Polish, see frontend/CLAUDE.md)
 ```
 
 ## Dev Setup

@@ -7,10 +7,12 @@ import { PAGE_BG } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { useTranslation } from "react-i18next";
 
 function LoginForm() {
     const { login, session } = useAuthContext();
     const router = useRouter();
+    const { t } = useTranslation();
     const searchParams = useSearchParams();
     const redirect = searchParams.get('redirect') || '/dashboard';
     const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -35,7 +37,7 @@ function LoginForm() {
             await login(username, password);
             router.push(redirect);
         } catch (err) {
-            setError("Invalid username or password");
+            setError(t("general.login.invalid"));
             console.error(err);
         } finally {
             setIsLoading(false);
@@ -46,13 +48,13 @@ function LoginForm() {
         <div className={`flex min-h-screen items-center justify-center p-4 text-sm ${PAGE_BG}`}>
             <section className="w-full max-w-sm rounded-2xl border bg-white p-6">
                 <div className="mb-5">
-                    <h1 className="text-xl font-bold">Sign in</h1>
-                    <p className="text-muted-foreground">Your budget, on your home server.</p>
+                    <h1 className="text-xl font-bold">{t("general.login.title")}</h1>
+                    <p className="text-muted-foreground">{t("general.login.subtitle")}</p>
                 </div>
                 <div>
                     <form onSubmit={handleSubmit} className="space-y-4" suppressHydrationWarning>
                         <div className="space-y-2">
-                            <Label htmlFor="username">Username</Label>
+                            <Label htmlFor="username">{t("general.login.username")}</Label>
                             <Input
                                 id="username"
                                 name="username"
@@ -63,7 +65,7 @@ function LoginForm() {
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="password">Password</Label>
+                            <Label htmlFor="password">{t("general.login.password")}</Label>
                             <Input
                                 id="password"
                                 name="password"
@@ -83,7 +85,7 @@ function LoginForm() {
                             className="w-full"
                             disabled={isLoading}
                         >
-                            {isLoading ? "Signing in…" : "Sign in"}
+                            {isLoading ? t("general.login.submitting") : t("general.login.submit")}
                         </Button>
                     </form>
                 </div>

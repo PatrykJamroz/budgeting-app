@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowLeftRight, Edit, Loader2, Undo2, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useLocale } from "@/i18n/useLocale";
 import { Button } from "@/components/ui/button";
 import { Currency, Transaction } from "@/models/wallets";
 import { formatCurrency } from "@/lib/currency";
@@ -80,6 +82,8 @@ interface Props {
 export function DayGroupedList(props: Props) {
   const { transactions, mode, from, to, selected, currency, onPickDay } = props;
   const groups = buildGroups(transactions, mode, from, to, selected);
+  const { t } = useTranslation();
+  const { locale } = useLocale();
 
   return (
     <div>
@@ -92,8 +96,8 @@ export function DayGroupedList(props: Props) {
               onClick={() => onPickDay(g.from)}
               className="flex w-full items-center gap-2.5 border-b bg-[#FAFAF7] px-4 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/50 sm:px-5"
             >
-              <span>{dayLabel(g.from)} – {dayLabel(g.to)}</span>
-              <span>{g.count} days with no entries</span>
+              <span>{dayLabel(g.from, locale)} – {dayLabel(g.to, locale)}</span>
+              <span>{t("wallet.list.emptyRun", { count: g.count })}</span>
             </button>
           );
         }
@@ -112,12 +116,12 @@ export function DayGroupedList(props: Props) {
               )}
             >
               <span className="font-semibold">
-                {isSel ? "Logging · " : ""}
-                {dayLabel(g.day)}
+                {isSel ? t("wallet.list.logging") : ""}
+                {dayLabel(g.day, locale)}
                 {mode === "results" ? `.${g.day.slice(0, 4)}` : ""}
               </span>
               <span className="text-xs text-muted-foreground">
-                {g.rows.length ? `${g.rows.length} ${g.rows.length === 1 ? "entry" : "entries"}` : "no entries"}
+                {g.rows.length ? t("common.entries", { count: g.rows.length }) : t("wallet.list.noEntries")}
               </span>
               {g.rows.length > 0 && (
                 <span className="ml-auto font-mono font-semibold tabular-nums">{formatCurrency(total, currency)}</span>
@@ -138,6 +142,7 @@ export function DayGroupedList(props: Props) {
 }
 
 function TxRow({ tx, currency, highlightId, onEdit, onDelete }: Props & { tx: Transaction }) {
+  const { t } = useTranslation();
   const left = refundLeft(tx);
   const amount = Number(tx.amount);
   return (
@@ -149,7 +154,7 @@ function TxRow({ tx, currency, highlightId, onEdit, onDelete }: Props & { tx: Tr
         )}
       >
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tx.category?.color ?? "#B8B5AB" }} />
-        {tx.category?.name ?? "Uncategorized"}
+        {tx.category?.name ?? t("common.uncategorized")}
       </span>
       <button
         type="button"
@@ -159,16 +164,16 @@ function TxRow({ tx, currency, highlightId, onEdit, onDelete }: Props & { tx: Tr
         <span
           className="h-2 w-2 shrink-0 rounded-full sm:hidden"
           style={{ backgroundColor: tx.category?.color ?? "#B8B5AB" }}
-          aria-label={tx.category?.name ?? "Uncategorized"}
+          aria-label={tx.category?.name ?? t("common.uncategorized")}
         />
         <span className="truncate">{tx.note}</span>
-        {tx.tags.map((t) => (
-          <span key={t.id} className="whitespace-nowrap text-xs text-blue-700">#{t.name}</span>
+        {tx.tags.map((tag) => (
+          <span key={tag.id} className="whitespace-nowrap text-xs text-blue-700">#{tag.name}</span>
         ))}
         {left > 0 && (
           <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-800">
             <Undo2 className="h-3 w-3" />
-            {formatCurrency(left, currency)} to come back
+            {t("wallet.list.toComeBack", { amount: formatCurrency(left, currency) })}
           </span>
         )}
       </button>
@@ -185,7 +190,7 @@ function TxRow({ tx, currency, highlightId, onEdit, onDelete }: Props & { tx: Tr
         variant="ghost"
         size="icon"
         className="h-7 w-7 text-muted-foreground"
-        aria-label={`Delete ${tx.note}`}
+        aria-label={t("wallet.list.deleteNote", { note: tx.note })}
         onClick={() => onDelete(tx)}
       >
         <X className="h-4 w-4" />
@@ -195,12 +200,13 @@ function TxRow({ tx, currency, highlightId, onEdit, onDelete }: Props & { tx: Tr
 }
 
 function TransferRow({ tx, currency, loadingTransferId, onEditTransfer }: Props & { tx: Transaction }) {
+  const { t } = useTranslation();
   const amount = Number(tx.amount);
-  const peer = tx.peer_wallet?.name ?? "another wallet";
+  const peer = tx.peer_wallet?.name ?? t("wallet.list.anotherWallet");
   return (
     <div className="flex min-h-[38px] items-center gap-3 bg-blue-50/40 py-1 pl-7 pr-2 sm:pl-8">
       <span className="inline-flex w-[130px] shrink-0 items-center gap-1.5 text-xs text-blue-700">
-        <ArrowLeftRight className="h-3.5 w-3.5" /> Transfer
+        <ArrowLeftRight className="h-3.5 w-3.5" /> {t("wallet.list.transfer")}
       </span>
       <span className="flex-1 truncate text-blue-800">
         {amount < 0 ? `→ ${peer}` : `← ${peer}`}
@@ -213,7 +219,7 @@ function TransferRow({ tx, currency, loadingTransferId, onEditTransfer }: Props 
         variant="ghost"
         size="icon"
         className="h-7 w-7 text-muted-foreground"
-        aria-label="Edit transfer"
+        aria-label={t("wallet.list.editTransfer")}
         disabled={loadingTransferId !== null}
         onClick={() => onEditTransfer(tx)}
       >

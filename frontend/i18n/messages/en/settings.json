@@ -1,0 +1,117 @@
+{
+  "title": "Settings",
+  "saved": "Saved",
+  "deleted": "Deleted",
+  "name": "Name",
+  "icon": "Icon",
+  "color": "Color",
+  "update": "Update",
+  "hideItem": "Hide {{name}}",
+  "showItem": "Show {{name}}",
+  "hideFromPickers": "Hide from pickers",
+  "showInPickers": "Show in pickers",
+  "editItem": "Edit {{name}}",
+  "deleteItem": "Delete {{name}}",
+  "tabs": {
+    "categories": "Categories",
+    "tags": "Tags",
+    "recurring": "Recurring",
+    "rules": "Rules"
+  },
+  "language": {
+    "note": "The app's language on this device."
+  },
+  "categories": {
+    "hidden": "Hidden",
+    "note": "Hidden ones stay on old entries but leave the pickers.",
+    "add": "Add category",
+    "empty": "No categories yet. Add one to sort your entries.",
+    "confirmDelete": "Are you sure you want to delete “{{name}}”? This will archive the category.",
+    "nameRequired": "Category name is required",
+    "saveFailed": "Failed to save category. Please try again.",
+    "editTitle": "Edit category",
+    "addTitle": "Add category",
+    "editDescription": "Update the category details.",
+    "addDescription": "Create a new category for your transactions.",
+    "namePlaceholder": "e.g., Groceries, Entertainment"
+  },
+  "tags": {
+    "hidden": "Hidden",
+    "note": "An entry can have many tags.",
+    "add": "Add tag",
+    "empty": "No tags yet. Type #name in an entry to make one.",
+    "confirmDelete": "Are you sure you want to delete “{{name}}”?",
+    "nameRequired": "Tag name is required",
+    "saveFailed": "Failed to save tag. Please try again.",
+    "editTitle": "Edit tag",
+    "addTitle": "Add tag",
+    "editDescription": "Update the tag details.",
+    "addDescription": "Create a new tag for your transactions.",
+    "namePlaceholder": "e.g., vacation, recurring"
+  },
+  "recurring": {
+    "title": "Recurring transactions",
+    "intro": "Templates that add entries on a schedule.",
+    "loading": "Loading recurring transactions…",
+    "empty": "No recurring transactions yet.",
+    "emptyHint": "Use the “Make this recurring” toggle when adding a transaction.",
+    "confirmDelete": "Delete recurring “{{note}}”? This will not remove already-generated transactions.",
+    "saveFailed": "Failed to save changes. Please try again.",
+    "frequency": {
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "biweekly": "Every 2 weeks",
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly"
+    },
+    "withDetail": "{{frequency}} ({{detail}})",
+    "lastDay": "last day",
+    "dayN": "day {{day}}",
+    "weekdayShort": {
+      "0": "Mon", "1": "Tue", "2": "Wed", "3": "Thu", "4": "Fri", "5": "Sat", "6": "Sun"
+    },
+    "weekday": {
+      "0": "Monday", "1": "Tuesday", "2": "Wednesday", "3": "Thursday", "4": "Friday", "5": "Saturday", "6": "Sunday"
+    },
+    "colFrequency": "Frequency",
+    "colNext": "Next",
+    "colRuns": "Runs",
+    "colActive": "Active",
+    "colActions": "Actions",
+    "viewHistory": "View history",
+    "editTitle": "Edit recurring transaction",
+    "editDescription": "Update the schedule for this recurring template.",
+    "frequencyLabel": "Frequency",
+    "dayOfWeek": "Day of week",
+    "dayOfMonth": "Day of month",
+    "lastDayOfMonth": "Last day of month",
+    "endDate": "End date (optional)",
+    "historyTitle": "Execution history",
+    "noExecutions": "No executions yet.",
+    "colScheduled": "Scheduled",
+    "colExecuted": "Executed"
+  },
+  "rules": {
+    "title": "Category rules",
+    "intro": "What the app learned from you. An entry or an imported row whose text contains a keyword gets that category.",
+    "loadFailed": "Could not load rules",
+    "updated": "“{{keyword}}” now goes to {{category}}",
+    "updateFailed": "Could not update the rule",
+    "forgot": "Forgot “{{keyword}}”",
+    "deleteFailed": "Could not delete the rule",
+    "empty": "No rules yet. They appear when you approve categories in a CSV import, or when you change a transaction's category and choose “Apply”.",
+    "searchPlaceholder": "Search keyword or category…",
+    "keyword": "Keyword",
+    "oldCategory": "old category",
+    "oldCategoryTitle": "Matches this category name in another app's export",
+    "deleteRule": "Delete rule {{keyword}}",
+    "count_one": "{{count}} rule. A rule changes future imports only; to recategorize existing transactions, edit one and choose “Apply”.",
+    "count_other": "{{count}} rules. A rule changes future imports only; to recategorize existing transactions, edit one and choose “Apply”."
+  },
+  "iconPicker": {
+    "placeholder": "Select icon…",
+    "search": "Search icons…",
+    "empty": "No icon found."
+  }
+}

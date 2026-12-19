@@ -37,6 +37,9 @@ import {
 } from "@/api/budgets";
 import { DynamicIcon } from "@/components/IconPicker";
 import { formatCurrency } from "@/lib/currency";
+import { monthYearLabel } from "@/lib/dates";
+import { useLocale } from "@/i18n/useLocale";
+import { useTranslation } from "react-i18next";
 
 interface BudgetManagementDialogProps {
   open: boolean;
@@ -73,6 +76,8 @@ export function BudgetManagementDialog({
   currency,
   onChanged,
 }: BudgetManagementDialogProps) {
+  const { t } = useTranslation();
+  const { locale } = useLocale();
   const [rules, setRules] = useState<BudgetRule[]>([]);
   const [summary, setSummary] = useState<BudgetSummaryItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -128,7 +133,7 @@ export function BudgetManagementDialog({
 
   async function saveRule() {
     if (!ruleForm.category_id || !ruleForm.amount || !ruleForm.start_date) {
-      setRuleError("Category, amount, and start month are required.");
+      setRuleError(t("transaction.budgets.errors.required"));
       return;
     }
     setRuleSaving(true);
@@ -150,30 +155,30 @@ export function BudgetManagementDialog({
       setEditingRuleId(null);
       loadData();
       onChanged();
-      toast.success("Budget saved");
+      toast.success(t("transaction.budgets.toast.saved"));
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: unknown } })?.response?.data;
       setRuleError(
-        typeof msg === "string" ? msg : "Failed to save rule. Check for overlapping date ranges."
+        typeof msg === "string" ? msg : t("transaction.budgets.errors.saveFailed")
       );
-      toast.error("Failed to save budget");
+      toast.error(t("transaction.budgets.toast.saveFailed"));
     } finally {
       setRuleSaving(false);
     }
   }
 
   async function handleDeleteRule(ruleId: string) {
-    if (!confirm("Delete this budget rule?")) return;
+    if (!confirm(t("transaction.budgets.confirmDelete"))) return;
     setDeleteError(null);
     try {
       await deleteBudgetRule(walletId, ruleId);
-      toast.success("Budget removed");
+      toast.success(t("transaction.budgets.toast.removed"));
       loadData();
       onChanged();
     } catch {
-      setDeleteError("Failed to delete rule. Please try again.");
-      toast.error("Failed to save budget");
+      setDeleteError(t("transaction.budgets.errors.deleteFailed"));
+      toast.error(t("transaction.budgets.toast.saveFailed"));
     }
   }
 
@@ -205,7 +210,7 @@ export function BudgetManagementDialog({
       loadData();
       onChanged();
     } catch {
-      setOverrideError("Failed to save override. Please try again.");
+      setOverrideError(t("transaction.budgets.errors.overrideSaveFailed"));
     } finally {
       setOverrideSaving((prev) => ({ ...prev, [item.category.id]: false }));
     }
@@ -219,29 +224,26 @@ export function BudgetManagementDialog({
       loadData();
       onChanged();
     } catch {
-      setOverrideError("Failed to remove override. Please try again.");
+      setOverrideError(t("transaction.budgets.errors.overrideRemoveFailed"));
     }
   }
 
-  const monthLabel = new Date(year, month - 1).toLocaleString("default", {
-    month: "long",
-    year: "numeric",
-  });
+  const monthLabel = monthYearLabel(year, month - 1, locale);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Manage Budgets</DialogTitle>
+          <DialogTitle>{t("transaction.budgets.title")}</DialogTitle>
         </DialogHeader>
 
         {loading ? (
-          <p className="text-sm text-gray-500 py-4">Loading...</p>
+          <p className="text-sm text-gray-500 py-4">{t("common.loading")}</p>
         ) : (
           <Tabs defaultValue="rules">
             <TabsList className="w-full">
               <TabsTrigger value="rules" className="flex-1">
-                Monthly limits
+                {t("transaction.budgets.monthlyLimits")}
               </TabsTrigger>
               <TabsTrigger value="month" className="flex-1">
                 {monthLabel}
@@ -251,7 +253,7 @@ export function BudgetManagementDialog({
             {/* --- Monthly limits tab --- */}
             <TabsContent value="rules" className="mt-4 space-y-3">
               {rules.length === 0 && !showRuleForm && (
-                <p className="text-sm text-gray-500">No budget rules yet.</p>
+                <p className="text-sm text-gray-500">{t("transaction.budgets.noRules")}</p>
               )}
 
               {rules.map((rule) => (
@@ -273,9 +275,13 @@ export function BudgetManagementDialog({
                     <div>
                       <p className="text-sm font-medium">{rule.category.name}</p>
                       <p className="text-xs text-gray-500">
-                        {formatCurrency(rule.amount, currency)}/month ·{" "}
-                        {rule.start_date.slice(0, 7)}
-                        {rule.end_date ? ` → ${rule.end_date.slice(0, 7)}` : " → no end"}
+                        {t("transaction.budgets.ruleLine", {
+                          amount: formatCurrency(rule.amount, currency),
+                          start: rule.start_date.slice(0, 7),
+                          end: rule.end_date
+                            ? rule.end_date.slice(0, 7)
+                            : t("transaction.budgets.noEnd"),
+                        })}
                       </p>
                     </div>
                   </div>
@@ -285,12 +291,13 @@ export function BudgetManagementDialog({
                       size="sm"
                       onClick={() => startEditRule(rule)}
                     >
-                      Edit
+                      {t("common.edit")}
                     </Button>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => handleDeleteRule(rule.id)}
+                      aria-label={t("transaction.budgets.deleteRuleLabel")}
                     >
                       <Trash2 className="h-4 w-4 text-red-500" />
                     </Button>
@@ -301,7 +308,7 @@ export function BudgetManagementDialog({
               {showRuleForm && (
                 <div className="border rounded p-3 space-y-3 bg-gray-50">
                   <div className="space-y-1">
-                    <Label className="text-xs">Category</Label>
+                    <Label className="text-xs">{t("common.category")}</Label>
                     <Select
                       value={ruleForm.category_id}
                       onValueChange={(v) =>
@@ -309,7 +316,7 @@ export function BudgetManagementDialog({
                       }
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="Select category" />
+                        <SelectValue placeholder={t("transaction.budgets.selectCategory")} />
                       </SelectTrigger>
                       <SelectContent>
                         {categories
@@ -324,7 +331,7 @@ export function BudgetManagementDialog({
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-xs">Monthly limit</Label>
+                    <Label className="text-xs">{t("transaction.budgets.monthlyLimit")}</Label>
                     <Input
                       type="number"
                       min="0.01"
@@ -339,7 +346,7 @@ export function BudgetManagementDialog({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <Label className="text-xs">Start month</Label>
+                      <Label className="text-xs">{t("transaction.budgets.startMonth")}</Label>
                       <Input
                         type="month"
                         value={ruleForm.start_date}
@@ -349,7 +356,7 @@ export function BudgetManagementDialog({
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">End month (optional)</Label>
+                      <Label className="text-xs">{t("transaction.budgets.endMonthOptional")}</Label>
                       <Input
                         type="month"
                         value={ruleForm.end_date}
@@ -374,10 +381,10 @@ export function BudgetManagementDialog({
                         setRuleError(null);
                       }}
                     >
-                      Cancel
+                      {t("common.cancel")}
                     </Button>
                     <Button size="sm" onClick={saveRule} disabled={ruleSaving}>
-                      {ruleSaving ? "Saving..." : "Save"}
+                      {ruleSaving ? t("common.saving") : t("common.save")}
                     </Button>
                   </div>
                 </div>
@@ -394,7 +401,7 @@ export function BudgetManagementDialog({
                   className="w-full"
                   onClick={startAddRule}
                 >
-                  <Plus className="h-4 w-4 mr-1" /> Add limit
+                  <Plus className="h-4 w-4 mr-1" /> {t("transaction.budgets.addLimit")}
                 </Button>
               )}
             </TabsContent>
@@ -407,7 +414,7 @@ export function BudgetManagementDialog({
 
               {summary.length === 0 && (
                 <p className="text-sm text-gray-500">
-                  No active budget rules for this month.
+                  {t("transaction.budgets.noActiveRules")}
                 </p>
               )}
 
@@ -430,12 +437,12 @@ export function BudgetManagementDialog({
                         <span className="text-sm font-medium">{item.category.name}</span>
                         {item.is_override && (
                           <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">
-                            override
+                            {t("transaction.budgets.override")}
                           </span>
                         )}
                       </div>
                       <span className="text-sm text-gray-600">
-                        {formatCurrency(item.limit, currency)}/mo
+                        {t("transaction.budgets.perMonthShort", { amount: formatCurrency(item.limit, currency) })}
                       </span>
                     </div>
 
@@ -460,7 +467,7 @@ export function BudgetManagementDialog({
                           onClick={() => saveOverride(item)}
                           disabled={overrideSaving[item.category.id]}
                         >
-                          Save
+                          {t("common.save")}
                         </Button>
                         <Button
                           variant="ghost"
@@ -468,7 +475,7 @@ export function BudgetManagementDialog({
                           className="h-8"
                           onClick={() => cancelOverrideEdit(item.category.id)}
                         >
-                          Cancel
+                          {t("common.cancel")}
                         </Button>
                       </div>
                     ) : (
@@ -479,7 +486,7 @@ export function BudgetManagementDialog({
                           className="h-7 text-xs"
                           onClick={() => startOverrideEdit(item)}
                         >
-                          Override this month
+                          {t("transaction.budgets.overrideThisMonth")}
                         </Button>
                         {item.is_override && (
                           <Button
@@ -488,7 +495,7 @@ export function BudgetManagementDialog({
                             className="h-7 text-xs text-gray-500"
                             onClick={() => removeOverride(item)}
                           >
-                            Remove override
+                            {t("transaction.budgets.removeOverride")}
                           </Button>
                         )}
                       </div>

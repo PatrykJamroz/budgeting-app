@@ -1,0 +1,119 @@
+{
+  "title": "Ustawienia",
+  "saved": "Zapisano",
+  "deleted": "Usunięto",
+  "name": "Nazwa",
+  "icon": "Ikona",
+  "color": "Kolor",
+  "update": "Zaktualizuj",
+  "hideItem": "Ukryj {{name}}",
+  "showItem": "Pokaż {{name}}",
+  "hideFromPickers": "Ukryj na listach wyboru",
+  "showInPickers": "Pokaż na listach wyboru",
+  "editItem": "Edytuj {{name}}",
+  "deleteItem": "Usuń {{name}}",
+  "tabs": {
+    "categories": "Kategorie",
+    "tags": "Tagi",
+    "recurring": "Cykliczne",
+    "rules": "Reguły"
+  },
+  "language": {
+    "note": "Język aplikacji na tym urządzeniu."
+  },
+  "categories": {
+    "hidden": "Ukryta",
+    "note": "Ukryte zostają na starych wpisach, ale znikają z list wyboru.",
+    "add": "Dodaj kategorię",
+    "empty": "Nie masz jeszcze kategorii. Dodaj jedną, żeby porządkować wpisy.",
+    "confirmDelete": "Na pewno usunąć „{{name}}”? Kategoria zostanie zarchiwizowana.",
+    "nameRequired": "Podaj nazwę kategorii",
+    "saveFailed": "Nie udało się zapisać kategorii. Spróbuj ponownie.",
+    "editTitle": "Edytuj kategorię",
+    "addTitle": "Dodaj kategorię",
+    "editDescription": "Zmień dane kategorii.",
+    "addDescription": "Utwórz nową kategorię dla transakcji.",
+    "namePlaceholder": "np. Zakupy spożywcze, Rozrywka"
+  },
+  "tags": {
+    "hidden": "Ukryty",
+    "note": "Wpis może mieć wiele tagów.",
+    "add": "Dodaj tag",
+    "empty": "Nie masz jeszcze tagów. Wpisz #nazwa we wpisie, żeby go utworzyć.",
+    "confirmDelete": "Na pewno usunąć „{{name}}”?",
+    "nameRequired": "Podaj nazwę tagu",
+    "saveFailed": "Nie udało się zapisać tagu. Spróbuj ponownie.",
+    "editTitle": "Edytuj tag",
+    "addTitle": "Dodaj tag",
+    "editDescription": "Zmień dane tagu.",
+    "addDescription": "Utwórz nowy tag dla transakcji.",
+    "namePlaceholder": "np. wakacje, stałe"
+  },
+  "recurring": {
+    "title": "Transakcje cykliczne",
+    "intro": "Szablony, które dodają wpisy według harmonogramu.",
+    "loading": "Ładowanie transakcji cyklicznych…",
+    "empty": "Nie masz jeszcze transakcji cyklicznych.",
+    "emptyHint": "Przy dodawaniu transakcji włącz „Ustaw jako cykliczną”.",
+    "confirmDelete": "Usunąć cykliczną „{{note}}”? Już utworzone transakcje zostaną.",
+    "saveFailed": "Nie udało się zapisać zmian. Spróbuj ponownie.",
+    "frequency": {
+      "daily": "Codziennie",
+      "weekly": "Co tydzień",
+      "biweekly": "Co 2 tygodnie",
+      "monthly": "Co miesiąc",
+      "quarterly": "Co kwartał",
+      "yearly": "Co rok"
+    },
+    "withDetail": "{{frequency}} ({{detail}})",
+    "lastDay": "ostatni dzień",
+    "dayN": "{{day}}. dzień",
+    "weekdayShort": {
+      "0": "pon.", "1": "wt.", "2": "śr.", "3": "czw.", "4": "pt.", "5": "sob.", "6": "niedz."
+    },
+    "weekday": {
+      "0": "Poniedziałek", "1": "Wtorek", "2": "Środa", "3": "Czwartek", "4": "Piątek", "5": "Sobota", "6": "Niedziela"
+    },
+    "colFrequency": "Częstotliwość",
+    "colNext": "Następna",
+    "colRuns": "Wykonania",
+    "colActive": "Aktywna",
+    "colActions": "Akcje",
+    "viewHistory": "Pokaż historię",
+    "editTitle": "Edytuj transakcję cykliczną",
+    "editDescription": "Zmień harmonogram tego szablonu.",
+    "frequencyLabel": "Częstotliwość",
+    "dayOfWeek": "Dzień tygodnia",
+    "dayOfMonth": "Dzień miesiąca",
+    "lastDayOfMonth": "Ostatni dzień miesiąca",
+    "endDate": "Data końca (opcjonalnie)",
+    "historyTitle": "Historia wykonań",
+    "noExecutions": "Jeszcze nic nie wykonano.",
+    "colScheduled": "Zaplanowano",
+    "colExecuted": "Wykonano"
+  },
+  "rules": {
+    "title": "Reguły kategorii",
+    "intro": "Czego aplikacja nauczyła się od ciebie. Wpis albo zaimportowany wiersz, którego tekst zawiera słowo kluczowe, dostaje tę kategorię.",
+    "loadFailed": "Nie udało się wczytać reguł",
+    "updated": "„{{keyword}}” trafia teraz do: {{category}}",
+    "updateFailed": "Nie udało się zmienić reguły",
+    "forgot": "Zapomniano „{{keyword}}”",
+    "deleteFailed": "Nie udało się usunąć reguły",
+    "empty": "Nie masz jeszcze reguł. Pojawią się, gdy zatwierdzisz kategorie przy imporcie CSV albo zmienisz kategorię transakcji i wybierzesz „Zastosuj”.",
+    "searchPlaceholder": "Szukaj słowa kluczowego lub kategorii…",
+    "keyword": "Słowo kluczowe",
+    "oldCategory": "stara kategoria",
+    "oldCategoryTitle": "Pasuje do tej nazwy kategorii w eksporcie z innej aplikacji",
+    "deleteRule": "Usuń regułę {{keyword}}",
+    "count_one": "{{count}} reguła. Reguła zmienia tylko przyszłe importy; żeby zmienić kategorię istniejących transakcji, edytuj jedną i wybierz „Zastosuj”.",
+    "count_few": "{{count}} reguły. Reguła zmienia tylko przyszłe importy; żeby zmienić kategorię istniejących transakcji, edytuj jedną i wybierz „Zastosuj”.",
+    "count_many": "{{count}} reguł. Reguła zmienia tylko przyszłe importy; żeby zmienić kategorię istniejących transakcji, edytuj jedną i wybierz „Zastosuj”.",
+    "count_other": "{{count}} reguły. Reguła zmienia tylko przyszłe importy; żeby zmienić kategorię istniejących transakcji, edytuj jedną i wybierz „Zastosuj”."
+  },
+  "iconPicker": {
+    "placeholder": "Wybierz ikonę…",
+    "search": "Szukaj ikon…",
+    "empty": "Nie znaleziono ikony."
+  }
+}

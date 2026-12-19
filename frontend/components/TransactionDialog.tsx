@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils";
 import { formatDateForAPI } from "@/lib/dates";
 import { DynamicIcon } from "@/components/IconPicker";
 import { categorizeNote, CategorySuggestion } from "@/api/ai";
+import { useTranslation } from "react-i18next";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -85,6 +86,7 @@ export function TransactionDialog({
   onCategoryChanged,
   defaultDate,
 }: TransactionDialogProps) {
+  const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -161,7 +163,7 @@ export function TransactionDialog({
 
   // Check if "uncategorized" matches the search
   const showUncategorized = !categorySearch ||
-    "uncategorized".includes(categorySearch.toLowerCase());
+    t("common.uncategorized").toLowerCase().includes(categorySearch.toLowerCase());
 
   // Show create option when searching and no exact match exists
   const showCreateOption = categorySearch.trim() &&
@@ -200,7 +202,7 @@ export function TransactionDialog({
 
   async function handleCreateCategory() {
     if (!newCategoryName.trim()) {
-      setCreateCategoryError("Category name is required");
+      setCreateCategoryError(t("transaction.errors.categoryNameRequired"));
       return;
     }
 
@@ -217,11 +219,11 @@ export function TransactionDialog({
       setNewCategoryName("");
       setCategorySearch("");
       onCategoriesChanged(); // Refresh categories list
-      toast.success(`Category "${response.data.name}" created`);
+      toast.success(t("transaction.toast.categoryCreated", { name: response.data.name }));
     } catch (err) {
       console.error("Failed to create category:", err);
-      setCreateCategoryError("Failed to create category. Please try again.");
-      toast.error("Failed to create category");
+      setCreateCategoryError(t("transaction.errors.createCategoryFailed"));
+      toast.error(t("transaction.toast.categoryCreateFailed"));
     } finally {
       setIsCreatingCategory(false);
     }
@@ -235,7 +237,7 @@ export function TransactionDialog({
 
   async function handleCreateTag() {
     if (!newTagName.trim()) {
-      setCreateTagError("Tag name is required");
+      setCreateTagError(t("transaction.errors.tagNameRequired"));
       return;
     }
 
@@ -252,11 +254,11 @@ export function TransactionDialog({
       setNewTagName("");
       setTagSearch("");
       onTagsChanged(); // Refresh tags list
-      toast.success(`Tag "${response.data.name}" created`);
+      toast.success(t("transaction.toast.tagCreated", { name: response.data.name }));
     } catch (err) {
       console.error("Failed to create tag:", err);
-      setCreateTagError("Failed to create tag. Please try again.");
-      toast.error("Failed to create tag");
+      setCreateTagError(t("transaction.errors.createTagFailed"));
+      toast.error(t("transaction.toast.tagCreateFailed"));
     } finally {
       setIsCreatingTag(false);
     }
@@ -328,7 +330,7 @@ export function TransactionDialog({
     }
     const amount = parseFloat(conversionInput);
     if (isNaN(amount) || amount <= 0) {
-      setConversionError("Amount must be greater than 0.");
+      setConversionError(t("transaction.errors.conversionAmount"));
       setConversionPreview(null);
       return () => { cancelled = true; };
     }
@@ -347,7 +349,7 @@ export function TransactionDialog({
         setFormData((prev) => ({ ...prev, amount: converted }));
       } catch {
         if (cancelled) return;
-        setConversionError("Failed to fetch exchange rate. Check your connection and try again.");
+        setConversionError(t("transaction.errors.rateFailed"));
         setConversionPreview(null);
       } finally {
         if (!cancelled) setIsFetchingRate(false);
@@ -358,6 +360,7 @@ export function TransactionDialog({
       cancelled = true;
       if (conversionTimerRef.current) clearTimeout(conversionTimerRef.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t only changes with the language
   }, [conversionCurrency, conversionInput, formData.date, conversionOpen, currency]);
 
   useEffect(() => {
@@ -372,28 +375,29 @@ export function TransactionDialog({
         const res = await categorizeNote(note);
         setSuggestion(res.data.suggestion);
         if (res.data.usage_warning) {
-          toast.warning(`AI usage at ${res.data.usage_warning.percent_used}%`);
+          toast.warning(t("transaction.toast.aiUsage", { percent: res.data.usage_warning.percent_used }));
         }
       } catch {
         // categorization is best-effort; ignore failures silently
       }
     }, 600);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t only changes with the language
   }, [formData.note, transaction]);
 
   function validateForm(): boolean {
     const errors: Record<string, string> = {};
 
     if (!formData.amount || formData.amount <= 0) {
-      errors.amount = "Amount is required and must be greater than 0";
+      errors.amount = t("transaction.errors.amountRequired");
     }
 
     if (!formData.date) {
-      errors.date = "Date is required";
+      errors.date = t("transaction.errors.dateRequired");
     }
 
     if (!formData.note.trim()) {
-      errors.note = "Note is required";
+      errors.note = t("transaction.errors.noteRequired");
     }
 
     setFieldErrors(errors);
@@ -420,7 +424,7 @@ export function TransactionDialog({
 
     if (conversionOpen && conversionCurrency && (isFetchingRate || conversionError || !conversionPreview)) {
       setError(
-        conversionError ?? "Exchange rate is still loading. Please wait."
+        conversionError ?? t("transaction.errors.rateLoading")
       );
       return;
     }
@@ -445,7 +449,7 @@ export function TransactionDialog({
 
       if (transaction) {
         await axiosInstance.put(`transactions/${transaction.id}/`, payload);
-        toast.success("Transaction updated");
+        toast.success(t("transaction.toast.updated"));
         onSaved();
         onClose();
         const newCategory = categories.find((c) => c.id === formData.category);
@@ -477,7 +481,7 @@ export function TransactionDialog({
           });
         }
 
-        toast.success(isRecurring ? "Transaction added and made recurring" : "Transaction added");
+        toast.success(isRecurring ? t("transaction.toast.addedRecurring") : t("transaction.toast.added"));
         onSaved();
 
         if (keepOpen) {
@@ -496,8 +500,8 @@ export function TransactionDialog({
       }
     } catch (err) {
       console.error("Failed to save transaction:", err);
-      setError("Failed to save transaction. Please try again.");
-      toast.error("Failed to save transaction");
+      setError(t("transaction.errors.saveFailed"));
+      toast.error(t("transaction.toast.saveFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -509,33 +513,33 @@ export function TransactionDialog({
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle>
-            {transaction ? "Edit Transaction" : "Add Transaction"}
+            {transaction ? t("transaction.editTitle") : t("transaction.addTitle")}
           </DialogTitle>
           <DialogDescription>
             {transaction
-              ? "Update the details of your transaction."
-              : "Add a new transaction to your wallet."}
+              ? t("transaction.editDescription")
+              : t("transaction.addDescription")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="transaction_type">Type</Label>
+            <Label htmlFor="transaction_type">{t("transaction.type")}</Label>
             <Select
               value={transactionType}
               onValueChange={(value: "income" | "expense") => setTransactionType(value)}
             >
               <SelectTrigger id="transaction_type">
-                <SelectValue placeholder="Select type" />
+                <SelectValue placeholder={t("transaction.selectType")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="income">Income</SelectItem>
-                <SelectItem value="expense">Expense</SelectItem>
+                <SelectItem value="income">{t("common.income")}</SelectItem>
+                <SelectItem value="expense">{t("common.expense")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="amount">Amount</Label>
+            <Label htmlFor="amount">{t("common.amount")}</Label>
             <Input
               id="amount"
               name="amount"
@@ -574,7 +578,7 @@ export function TransactionDialog({
                 disabled={isLoading}
               />
               <Label htmlFor="conversion-toggle" className="text-sm cursor-pointer">
-                Enter in a different currency
+                {t("transaction.differentCurrency")}
               </Label>
             </div>
 
@@ -586,7 +590,7 @@ export function TransactionDialog({
                     onValueChange={(v) => setConversionCurrency(v as Currency)}
                   >
                     <SelectTrigger className="w-28">
-                      <SelectValue placeholder="Currency" />
+                      <SelectValue placeholder={t("transaction.currency")} />
                     </SelectTrigger>
                     <SelectContent>
                       {(["usd", "eur", "gbp", "pln"] as Currency[])
@@ -610,7 +614,7 @@ export function TransactionDialog({
                   />
                 </div>
                 {isFetchingRate && (
-                  <p className="text-xs text-muted-foreground">Fetching rate…</p>
+                  <p className="text-xs text-muted-foreground">{t("transaction.fetchingRate")}</p>
                 )}
                 {conversionPreview && !isFetchingRate && (
                   <p className="text-xs text-muted-foreground">{conversionPreview}</p>
@@ -623,7 +627,7 @@ export function TransactionDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="date">Date</Label>
+            <Label htmlFor="date">{t("common.date")}</Label>
             <Input
               id="date"
               name="date"
@@ -642,7 +646,7 @@ export function TransactionDialog({
           </div>
 
           <div className="space-y-2">
-            <Label>Category (Optional)</Label>
+            <Label>{t("transaction.categoryOptional")}</Label>
             <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
               <PopoverTrigger asChild>
                 <Button
@@ -667,7 +671,7 @@ export function TransactionDialog({
                       {selectedCategory.name}
                     </span>
                   ) : (
-                    "Select category..."
+                    t("transaction.selectCategory")
                   )}
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
@@ -675,13 +679,13 @@ export function TransactionDialog({
               <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
                 <Command shouldFilter={false}>
                   <CommandInput
-                    placeholder="Search categories..."
+                    placeholder={t("transaction.searchCategories")}
                     value={categorySearch}
                     onValueChange={setCategorySearch}
                   />
                   <CommandList>
                     {!showUncategorized && filteredCategories.length === 0 && !showCreateOption && (
-                      <CommandEmpty>No category found.</CommandEmpty>
+                      <CommandEmpty>{t("transaction.noCategoryFound")}</CommandEmpty>
                     )}
                     <CommandGroup>
                       {showUncategorized && (
@@ -698,7 +702,7 @@ export function TransactionDialog({
                               !formData.category ? "opacity-100" : "opacity-0"
                             )}
                           />
-                          Uncategorized
+                          {t("common.uncategorized")}
                         </CommandItem>
                       )}
                       {filteredCategories.map((cat) => (
@@ -739,7 +743,7 @@ export function TransactionDialog({
                           className="text-primary"
                         >
                           <Plus className="mr-2 h-4 w-4" />
-                          Create &ldquo;{categorySearch}&rdquo;
+                          {t("transaction.createNamed", { name: categorySearch })}
                         </CommandItem>
                       )}
                     </CommandGroup>
@@ -754,13 +758,13 @@ export function TransactionDialog({
                 className="mt-1 inline-flex items-center gap-1 rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary hover:bg-primary/10"
               >
                 <Sparkles className="h-3 w-3" />
-                Suggested: {suggestion.name}
+                {t("transaction.suggested", { name: suggestion.name })}
               </button>
             )}
           </div>
 
           <div className="space-y-2">
-            <Label>Tags (Optional)</Label>
+            <Label>{t("transaction.tagsOptional")}</Label>
             <Popover open={tagOpen} onOpenChange={setTagOpen}>
               <PopoverTrigger asChild>
                 <Button
@@ -784,12 +788,12 @@ export function TransactionDialog({
                       ))}
                       {selectedTags.length > 3 && (
                         <span className="text-xs text-muted-foreground">
-                          +{selectedTags.length - 3} more
+                          {t("transaction.moreTags", { count: selectedTags.length - 3 })}
                         </span>
                       )}
                     </span>
                   ) : (
-                    "Select tags..."
+                    t("transaction.selectTags")
                   )}
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
@@ -797,13 +801,13 @@ export function TransactionDialog({
               <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
                 <Command shouldFilter={false}>
                   <CommandInput
-                    placeholder="Search tags..."
+                    placeholder={t("transaction.searchTags")}
                     value={tagSearch}
                     onValueChange={setTagSearch}
                   />
                   <CommandList>
                     {filteredTags.length === 0 && !showCreateTagOption && (
-                      <CommandEmpty>No tags found.</CommandEmpty>
+                      <CommandEmpty>{t("transaction.noTagsFound")}</CommandEmpty>
                     )}
                     <CommandGroup>
                       {filteredTags.map((tag) => (
@@ -840,7 +844,7 @@ export function TransactionDialog({
                           className="text-primary"
                         >
                           <Plus className="mr-2 h-4 w-4" />
-                          Create &ldquo;{tagSearch}&rdquo;
+                          {t("transaction.createNamed", { name: tagSearch })}
                         </CommandItem>
                       )}
                     </CommandGroup>
@@ -862,6 +866,7 @@ export function TransactionDialog({
                       type="button"
                       onClick={() => handleToggleTag(tag.id)}
                       className="hover:opacity-70"
+                      aria-label={t("transaction.removeTag")}
                     >
                       ×
                     </button>
@@ -872,12 +877,12 @@ export function TransactionDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="note">Note</Label>
+            <Label htmlFor="note">{t("common.note")}</Label>
             <Input
               id="note"
               name="note"
               type="text"
-              placeholder="e.g., Grocery shopping"
+              placeholder={t("transaction.notePlaceholder")}
               value={formData.note}
               onChange={(e) => {
                 setFormData({ ...formData, note: e.target.value });
@@ -900,13 +905,13 @@ export function TransactionDialog({
                   onCheckedChange={setIsRecurring}
                 />
                 <Label htmlFor="make-recurring" className="text-sm cursor-pointer">
-                  Make this recurring
+                  {t("transaction.makeRecurring")}
                 </Label>
               </div>
               {isRecurring && (
                 <div className="rounded-lg border bg-muted/40 p-4 space-y-3">
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Frequency</Label>
+                    <Label className="text-xs text-muted-foreground">{t("transaction.frequency")}</Label>
                     <Select
                       value={recurringFrequency}
                       onValueChange={(v) => setRecurringFrequency(v as RecurringFrequency)}
@@ -915,18 +920,18 @@ export function TransactionDialog({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="daily">Daily</SelectItem>
-                        <SelectItem value="weekly">Weekly</SelectItem>
-                        <SelectItem value="biweekly">Every 2 weeks</SelectItem>
-                        <SelectItem value="monthly">Monthly</SelectItem>
-                        <SelectItem value="quarterly">Quarterly</SelectItem>
-                        <SelectItem value="yearly">Yearly</SelectItem>
+                        <SelectItem value="daily">{t("transaction.frequencies.daily")}</SelectItem>
+                        <SelectItem value="weekly">{t("transaction.frequencies.weekly")}</SelectItem>
+                        <SelectItem value="biweekly">{t("transaction.frequencies.biweekly")}</SelectItem>
+                        <SelectItem value="monthly">{t("transaction.frequencies.monthly")}</SelectItem>
+                        <SelectItem value="quarterly">{t("transaction.frequencies.quarterly")}</SelectItem>
+                        <SelectItem value="yearly">{t("transaction.frequencies.yearly")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   {recurringFrequency === "weekly" && (
                     <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">Day of week</Label>
+                      <Label className="text-xs text-muted-foreground">{t("transaction.dayOfWeek")}</Label>
                       <Select
                         value={String(recurringDayOfWeek)}
                         onValueChange={(v) => setRecurringDayOfWeek(Number(v))}
@@ -935,20 +940,20 @@ export function TransactionDialog({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="0">Monday</SelectItem>
-                          <SelectItem value="1">Tuesday</SelectItem>
-                          <SelectItem value="2">Wednesday</SelectItem>
-                          <SelectItem value="3">Thursday</SelectItem>
-                          <SelectItem value="4">Friday</SelectItem>
-                          <SelectItem value="5">Saturday</SelectItem>
-                          <SelectItem value="6">Sunday</SelectItem>
+                          <SelectItem value="0">{t("transaction.weekdays.0")}</SelectItem>
+                          <SelectItem value="1">{t("transaction.weekdays.1")}</SelectItem>
+                          <SelectItem value="2">{t("transaction.weekdays.2")}</SelectItem>
+                          <SelectItem value="3">{t("transaction.weekdays.3")}</SelectItem>
+                          <SelectItem value="4">{t("transaction.weekdays.4")}</SelectItem>
+                          <SelectItem value="5">{t("transaction.weekdays.5")}</SelectItem>
+                          <SelectItem value="6">{t("transaction.weekdays.6")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                   )}
                   {recurringFrequency === "monthly" && (
                     <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">Day of month</Label>
+                      <Label className="text-xs text-muted-foreground">{t("transaction.dayOfMonth")}</Label>
                       <Select
                         value={String(recurringDayOfMonth)}
                         onValueChange={(v) => setRecurringDayOfMonth(Number(v))}
@@ -960,13 +965,13 @@ export function TransactionDialog({
                           {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                             <SelectItem key={d} value={String(d)}>{d}</SelectItem>
                           ))}
-                          <SelectItem value="-1">Last day of month</SelectItem>
+                          <SelectItem value="-1">{t("transaction.lastDayOfMonth")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                   )}
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">End date (optional)</Label>
+                    <Label className="text-xs text-muted-foreground">{t("transaction.endDateOptional")}</Label>
                     <Input
                       type="date"
                       value={recurringEndDate}
@@ -993,7 +998,7 @@ export function TransactionDialog({
                   onCheckedChange={onKeepOpenChange}
                 />
                 <Label htmlFor="keep-open" className="text-sm text-muted-foreground cursor-pointer">
-                  Keep open
+                  {t("transaction.keepOpen")}
                 </Label>
               </div>
             )}
@@ -1004,14 +1009,14 @@ export function TransactionDialog({
                 onClick={onClose}
                 disabled={isLoading}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isLoading}>
                 {isLoading
-                  ? "Saving..."
+                  ? t("common.saving")
                   : transaction
-                  ? "Update Transaction"
-                  : "Add Transaction"}
+                  ? t("transaction.updateButton")
+                  : t("transaction.addButton")}
               </Button>
             </div>
           </div>
@@ -1023,17 +1028,17 @@ export function TransactionDialog({
     <Dialog open={createCategoryOpen} onOpenChange={setCreateCategoryOpen}>
       <DialogContent className="sm:max-w-[400px]">
         <DialogHeader>
-          <DialogTitle>Create Category</DialogTitle>
+          <DialogTitle>{t("transaction.createCategoryTitle")}</DialogTitle>
           <DialogDescription>
-            Add a new category for your transactions.
+            {t("transaction.createCategoryDescription")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="new-category-name">Name</Label>
+            <Label htmlFor="new-category-name">{t("transaction.name")}</Label>
             <Input
               id="new-category-name"
-              placeholder="e.g., Groceries"
+              placeholder={t("transaction.categoryNamePlaceholder")}
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               onKeyDown={(e) => {
@@ -1058,10 +1063,10 @@ export function TransactionDialog({
             onClick={() => setCreateCategoryOpen(false)}
             disabled={isCreatingCategory}
           >
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button onClick={handleCreateCategory} disabled={isCreatingCategory}>
-            {isCreatingCategory ? "Creating..." : "Create"}
+            {isCreatingCategory ? t("transaction.creating") : t("common.create")}
           </Button>
         </div>
       </DialogContent>
@@ -1071,17 +1076,17 @@ export function TransactionDialog({
     <Dialog open={createTagOpen} onOpenChange={setCreateTagOpen}>
       <DialogContent className="sm:max-w-[400px]">
         <DialogHeader>
-          <DialogTitle>Create Tag</DialogTitle>
+          <DialogTitle>{t("transaction.createTagTitle")}</DialogTitle>
           <DialogDescription>
-            Add a new tag for your transactions.
+            {t("transaction.createTagDescription")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="new-tag-name">Name</Label>
+            <Label htmlFor="new-tag-name">{t("transaction.name")}</Label>
             <Input
               id="new-tag-name"
-              placeholder="e.g., vacation"
+              placeholder={t("transaction.tagNamePlaceholder")}
               value={newTagName}
               onChange={(e) => setNewTagName(e.target.value)}
               onKeyDown={(e) => {
@@ -1106,10 +1111,10 @@ export function TransactionDialog({
             onClick={() => setCreateTagOpen(false)}
             disabled={isCreatingTag}
           >
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button onClick={handleCreateTag} disabled={isCreatingTag}>
-            {isCreatingTag ? "Creating..." : "Create"}
+            {isCreatingTag ? t("transaction.creating") : t("common.create")}
           </Button>
         </div>
       </DialogContent>

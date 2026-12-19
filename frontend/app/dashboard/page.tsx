@@ -16,7 +16,9 @@ import { AIAssistant } from "@/components/AIAssistant";
 import { CategoryBreakdown } from "@/components/CategoryBreakdown";
 import { MonthlyTrendChart } from "@/components/MonthlyTrendChart";
 import { formatCurrency, getLocaleCurrency } from "@/lib/currency";
-import { dayLabel, MONTH_NAMES } from "@/lib/dates";
+import { dayLabel, monthYearLabel } from "@/lib/dates";
+import { useTranslation } from "react-i18next";
+import { useLocale } from "@/i18n/useLocale";
 import { getProfile, patchProfile } from "@/api/profile";
 import { WalletDialog } from "@/components/WalletDialog";
 import { DeleteWalletDialog } from "@/components/DeleteWalletDialog";
@@ -25,6 +27,8 @@ const CURRENCIES: Currency[] = ["usd", "eur", "gbp", "pln"];
 
 export default function DashboardPage() {
     const { session } = useAuthContext();
+    const { t } = useTranslation();
+    const { locale } = useLocale();
     const [wallets, setWallets] = useState<Wallet[]>([]);
     const [dashboard, setDashboard] = useState<UserDashboardResponse | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -40,17 +44,17 @@ export default function DashboardPage() {
     function describeLoadError(error: unknown): string {
         if (axios.isAxiosError(error)) {
             if (!error.response) {
-                return "Cannot reach the server. Check that the home PC is on and on the network.";
+                return t("general.dashboard.errors.unreachable");
             }
             const status = error.response.status;
             if (status >= 500) {
                 // Through the /api forwarding, a stopped backend also shows
                 // up as a 5xx from Next.js, so name both causes.
-                return `The backend is not running or failed (HTTP ${status}). Check the budgeting-backend service on the home PC.`;
+                return t("general.dashboard.errors.backendDown", { status });
             }
-            return `The server answered with an error (HTTP ${status}).`;
+            return t("general.dashboard.errors.serverError", { status });
         }
-        return "Something went wrong while loading your data.";
+        return t("general.dashboard.errors.generic");
     }
 
     async function fetchDashboard(currency: Currency) {
@@ -101,7 +105,7 @@ export default function DashboardPage() {
     }, [session]);
 
     const now = new Date();
-    const monthName = `${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
+    const monthName = monthYearLabel(now.getFullYear(), now.getMonth(), locale);
     const summary = dashboard?.summary;
     const net = Number(summary?.net_this_month ?? 0);
 
@@ -116,12 +120,12 @@ export default function DashboardPage() {
     return (
         <ProtectedRoute>
             <AppShell
-                left={<h1 className="text-base font-bold">All wallets</h1>}
+                left={<h1 className="text-base font-bold">{t("general.dashboard.title")}</h1>}
                 right={
                     <>
                         <AIAssistant />
                         <Button variant="outline" size="sm" onClick={() => setWalletDialogOpen(true)}>
-                            <Plus className="mr-1.5 h-4 w-4" /> New wallet
+                            <Plus className="mr-1.5 h-4 w-4" /> {t("general.dashboard.newWallet")}
                         </Button>
                     </>
                 }
@@ -129,21 +133,21 @@ export default function DashboardPage() {
                 {loadError ? (
                     <Panel className="flex flex-col items-center gap-2 px-5 py-12 text-center">
                         <AlertCircle className="h-8 w-8 text-red-600" />
-                        <h2 className="font-semibold">Could not load your data</h2>
+                        <h2 className="font-semibold">{t("general.dashboard.loadErrorTitle")}</h2>
                         <p className="text-muted-foreground">{loadError}</p>
                         <Button className="mt-3" onClick={loadAll}>
-                            <RefreshCw className="mr-2 h-4 w-4" /> Try again
+                            <RefreshCw className="mr-2 h-4 w-4" /> {t("general.tryAgain")}
                         </Button>
                     </Panel>
                 ) : (
                     <>
                         <div className="flex flex-wrap items-end justify-between gap-4">
                             <HeadlineFigure
-                                label="Total balance"
+                                label={t("general.dashboard.totalBalance")}
                                 value={summary ? formatCurrency(summary.total_balance, baseCurrency) : "—"}
                                 extra={
                                     <select
-                                        aria-label="Currency for totals"
+                                        aria-label={t("general.dashboard.currencyForTotals")}
                                         className="h-6 rounded-md border bg-white px-1 text-xs font-medium"
                                         value={baseCurrency}
                                         onChange={(e) => handleCurrencyChange(e.target.value as Currency)}
@@ -155,16 +159,16 @@ export default function DashboardPage() {
                                 }
                             />
                             <p className="text-[13px] text-muted-foreground">
-                                Across {wallets.length} wallet{wallets.length !== 1 ? "s" : ""}, converted to {baseCurrency.toUpperCase()}
+                                {t("general.dashboard.across", { count: wallets.length, currency: baseCurrency.toUpperCase() })}
                             </p>
                         </div>
 
                         {dashboardError && (
                             <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">
                                 <AlertCircle className="h-4 w-4 shrink-0" />
-                                The summary could not be loaded. Your wallets are below.
+                                {t("general.dashboard.summaryFailed")}
                                 <Button variant="link" className="h-auto p-0 text-amber-900" onClick={loadAll}>
-                                    Try again
+                                    {t("general.tryAgain")}
                                 </Button>
                             </div>
                         )}
@@ -173,15 +177,15 @@ export default function DashboardPage() {
                             <div className="flex min-w-0 flex-[999_1_600px] flex-col gap-4">
                                 <Panel className="overflow-hidden">
                                     <PanelHeader
-                                        title="Wallets"
-                                        note="Open one to log and review"
+                                        title={t("common.wallets")}
+                                        note={t("general.dashboard.walletsNote")}
                                     />
                                     {wallets.length === 0 ? (
                                         <div className="flex flex-col items-center gap-2 px-5 py-12 text-center">
-                                            <h3 className="font-semibold">No wallets yet</h3>
-                                            <p className="text-muted-foreground">A wallet holds the money you track: an account, cash, a card.</p>
+                                            <h3 className="font-semibold">{t("general.dashboard.noWallets")}</h3>
+                                            <p className="text-muted-foreground">{t("general.dashboard.noWalletsHint")}</p>
                                             <Button className="mt-3" onClick={() => setWalletDialogOpen(true)}>
-                                                <Plus className="mr-2 h-4 w-4" /> Create wallet
+                                                <Plus className="mr-2 h-4 w-4" /> {t("general.dashboard.createWallet")}
                                             </Button>
                                         </div>
                                     ) : (
@@ -196,8 +200,8 @@ export default function DashboardPage() {
                                                             <div className="truncate font-semibold">{wallet.name}</div>
                                                             <div className="text-xs text-muted-foreground">
                                                                 {wallet.currency.toUpperCase()} · {wallet.last_transaction_date
-                                                                    ? `Last entry ${dayLabel(wallet.last_transaction_date)}.${wallet.last_transaction_date.slice(0, 4)}`
-                                                                    : "No entries yet"}
+                                                                    ? t("general.dashboard.lastEntry", { day: `${dayLabel(wallet.last_transaction_date, locale)}.${wallet.last_transaction_date.slice(0, 4)}` })
+                                                                    : t("general.dashboard.noEntries")}
                                                             </div>
                                                         </div>
                                                         <span className={`whitespace-nowrap font-mono text-base font-semibold tabular-nums ${Number(wallet.balance) < 0 ? EXPENSE_TEXT : ""}`}>
@@ -209,7 +213,7 @@ export default function DashboardPage() {
                                                         variant="ghost"
                                                         size="icon"
                                                         className="mr-3 h-8 w-8 text-muted-foreground opacity-0 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100"
-                                                        aria-label={`Delete ${wallet.name}`}
+                                                        aria-label={t("general.dashboard.deleteWallet", { name: wallet.name })}
                                                         onClick={() => setDeleteTarget(wallet)}
                                                     >
                                                         <Trash2 className="h-4 w-4" />
@@ -222,12 +226,12 @@ export default function DashboardPage() {
 
                                 {summary && (
                                     <Panel className="overflow-hidden">
-                                        <PanelHeader title={monthName} note={`All wallets, in ${baseCurrency.toUpperCase()}`} />
+                                        <PanelHeader title={monthName} note={t("general.dashboard.monthNote", { currency: baseCurrency.toUpperCase() })} />
                                         <div className="grid grid-cols-3">
-                                            <Stat label="Income" value={formatCurrency(summary.total_income_this_month, baseCurrency)} className={INCOME_TEXT} />
-                                            <Stat label="Expenses" value={formatCurrency(summary.total_expenses_this_month, baseCurrency)} className={EXPENSE_TEXT} />
+                                            <Stat label={t("common.income")} value={formatCurrency(summary.total_income_this_month, baseCurrency)} className={INCOME_TEXT} />
+                                            <Stat label={t("common.expenses")} value={formatCurrency(summary.total_expenses_this_month, baseCurrency)} className={EXPENSE_TEXT} />
                                             <Stat
-                                                label="Net this month"
+                                                label={t("general.dashboard.netThisMonth")}
                                                 value={`${net > 0 ? "+" : ""}${formatCurrency(net, baseCurrency)}`}
                                                 className={net < 0 ? EXPENSE_TEXT : ""}
                                             />

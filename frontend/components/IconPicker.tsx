@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import * as LucideIcons from "lucide-react";
 import {
   Popover,
@@ -140,6 +141,7 @@ function getIconComponent(
 }
 
 export function IconPicker({ value, onChange, disabled }: IconPickerProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -164,19 +166,19 @@ export function IconPicker({ value, onChange, disabled }: IconPickerProps) {
         >
           <span className="flex items-center gap-2">
             {SelectedIcon && <SelectedIcon className="h-4 w-4" />}
-            {value || "Select icon..."}
+            {value || t("settings.iconPicker.placeholder")}
           </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[300px] p-0" align="start">
         <Command shouldFilter={false}>
           <CommandInput
-            placeholder="Search icons..."
+            placeholder={t("settings.iconPicker.search")}
             value={search}
             onValueChange={setSearch}
           />
           <CommandList>
-            <CommandEmpty>No icon found.</CommandEmpty>
+            <CommandEmpty>{t("settings.iconPicker.empty")}</CommandEmpty>
             <CommandGroup>
               <div className="grid grid-cols-6 gap-1 p-2">
                 {filteredIcons.map((iconName) => {

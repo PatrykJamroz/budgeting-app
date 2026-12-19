@@ -1,0 +1,130 @@
+{
+  "saveChanges": "Zapisz zmiany",
+  "tryAgain": "Spróbuj ponownie",
+  "userMenu": {
+    "manageAccount": "Zarządzaj kontem"
+  },
+  "login": {
+    "title": "Zaloguj się",
+    "subtitle": "Twój budżet na twoim domowym serwerze.",
+    "username": "Nazwa użytkownika",
+    "password": "Hasło",
+    "invalid": "Nieprawidłowa nazwa użytkownika lub hasło",
+    "submit": "Zaloguj się",
+    "submitting": "Logowanie…"
+  },
+  "dashboard": {
+    "title": "Wszystkie portfele",
+    "newWallet": "Nowy portfel",
+    "loadErrorTitle": "Nie udało się wczytać danych",
+    "errors": {
+      "unreachable": "Brak połączenia z serwerem. Sprawdź, czy domowy komputer jest włączony i podłączony do sieci.",
+      "backendDown": "Backend nie działa albo zgłosił błąd (HTTP {{status}}). Sprawdź usługę budgeting-backend na domowym komputerze.",
+      "serverError": "Serwer odpowiedział błędem (HTTP {{status}}).",
+      "generic": "Coś poszło nie tak podczas wczytywania danych."
+    },
+    "totalBalance": "Saldo łączne",
+    "currencyForTotals": "Waluta sum",
+    "across_one": "Suma z {{count}} portfela, przeliczona na {{currency}}",
+    "across_few": "Suma z {{count}} portfeli, przeliczona na {{currency}}",
+    "across_many": "Suma z {{count}} portfeli, przeliczona na {{currency}}",
+    "across_other": "Suma z {{count}} portfela, przeliczona na {{currency}}",
+    "summaryFailed": "Nie udało się wczytać podsumowania. Twoje portfele są poniżej.",
+    "walletsNote": "Otwórz portfel, żeby dodawać i przeglądać wpisy",
+    "noWallets": "Nie masz jeszcze portfeli",
+    "noWalletsHint": "Portfel to pieniądze, które śledzisz: konto, gotówka, karta.",
+    "createWallet": "Utwórz portfel",
+    "lastEntry": "Ostatni wpis {{day}}",
+    "noEntries": "Brak wpisów",
+    "deleteWallet": "Usuń {{name}}",
+    "monthNote": "Wszystkie portfele, w {{currency}}",
+    "netThisMonth": "Netto w tym miesiącu"
+  },
+  "categoryBreakdown": {
+    "title": "Wydatki według kategorii",
+    "description": "Ten miesiąc",
+    "empty": "Nie ma jeszcze wydatków do podsumowania."
+  },
+  "trend": {
+    "title": "Trend miesięczny",
+    "note": "Ostatnie 6 miesięcy",
+    "empty": "Dodaj więcej transakcji, żeby zobaczyć trend.",
+    "net": "Netto"
+  },
+  "ai": {
+    "button": "Zapytaj AI",
+    "title": "Asystent finansowy",
+    "scopeWallet": "Patrzy na portfel „{{name}}”. Odpowiedzi mogą być błędne: sprawdzaj liczby, które są ważne.",
+    "scopeAll": "Patrzy na wszystkie twoje portfele. Odpowiedzi mogą być błędne: sprawdzaj liczby, które są ważne.",
+    "intro": "Zapytaj o swoje wydatki albo zacznij od jednego z tych pytań:",
+    "starters": {
+      "whereMoneyGoes": "Na co idą moje pieniądze?",
+      "saveMore": "Jak mogę oszczędzać więcej co miesiąc?",
+      "compareMonths": "Porównaj ten miesiąc z poprzednim",
+      "spendingGrew": "Które wydatki ostatnio najbardziej wzrosły?"
+    },
+    "thinking": "Przeglądam twoje liczby…",
+    "placeholder": "Zapytaj o swoje pieniądze…",
+    "send": "Wyślij",
+    "newChat": "Nowa rozmowa",
+    "quotaUsed": "Wykorzystano limit AI na ten miesiąc.",
+    "unavailable": "Usługa AI jest teraz niedostępna. Spróbuj później.",
+    "genericError": "Coś poszło nie tak. Spróbuj ponownie.",
+    "quotaWarning": "Wykorzystano {{percent}}% limitu AI na ten miesiąc."
+  },
+  "deleteWallet": {
+    "title": "Usunąć „{{name}}”?",
+    "body": "Portfel i wszystkie jego transakcje zostaną trwale usunięte. Tego nie da się cofnąć.",
+    "deleted": "Usunięto portfel",
+    "failed": "Nie udało się usunąć portfela. Spróbuj ponownie.",
+    "failedToast": "Nie udało się usunąć portfela",
+    "confirm": "Usuń portfel"
+  },
+  "walletDialog": {
+    "newTitle": "Nowy portfel",
+    "editTitle": "Edytuj portfel",
+    "name": "Nazwa",
+    "namePlaceholder": "np. Konto główne",
+    "currency": "Waluta",
+    "currencyLocked": "Waluty nie można zmienić po utworzeniu portfela.",
+    "currentBalance": "Aktualne saldo",
+    "balanceHint": "Żeby uzgodnić portfel, wpisz saldo, które pokazuje bank. Saldo początkowe zmieni się odpowiednio. Transakcje zostaną bez zmian.",
+    "initialValue": "Saldo początkowe",
+    "initialHintEdit": "Saldo przed pierwszą transakcją.",
+    "initialHintNew": "Saldo, od którego zaczyna portfel.",
+    "nameRequired": "Podaj nazwę portfela.",
+    "initialNotNumber": "Saldo początkowe musi być liczbą.",
+    "updated": "Zaktualizowano portfel",
+    "created": "Utworzono portfel",
+    "updateFailed": "Nie udało się zaktualizować portfela.",
+    "createFailed": "Nie udało się utworzyć portfela.",
+    "saveFailedToast": "Nie udało się zapisać portfela",
+    "createWallet": "Utwórz portfel"
+  },
+  "transfer": {
+    "newTitle": "Nowy przelew",
+    "editTitle": "Edytuj przelew",
+    "from": "Z portfela",
+    "to": "Do portfela",
+    "selectWallet": "Wybierz portfel",
+    "amount": "Kwota ({{currency}})",
+    "received": "Otrzymana kwota ({{currency}})",
+    "fetchingRate": "pobieranie kursu…",
+    "noteOptional": "Notatka (opcjonalnie)",
+    "notePlaceholder": "np. Zapas na czynsz",
+    "deleteBoth": "Usunąć obie strony?",
+    "confirm": "Potwierdź",
+    "submit": "Przelej",
+    "required": "Wybierz portfel docelowy, podaj kwotę i datę.",
+    "positive": "Kwoty muszą być dodatnie.",
+    "invalidDate": "Nieprawidłowa data",
+    "rateFailed": "Nie udało się pobrać kursu wymiany.",
+    "updated": "Zaktualizowano przelew",
+    "saved": "Zapisano przelew",
+    "saveFailed": "Nie udało się zapisać przelewu. Spróbuj ponownie.",
+    "saveFailedToast": "Nie udało się zapisać przelewu",
+    "deleted": "Usunięto przelew",
+    "deleteFailed": "Nie udało się usunąć przelewu.",
+    "deleteFailedToast": "Nie udało się usunąć przelewu"
+  }
+}

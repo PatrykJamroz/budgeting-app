@@ -60,6 +60,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Trans, useTranslation } from "react-i18next";
 
 interface CSVImportDialogProps {
   open: boolean;
@@ -71,26 +72,24 @@ interface CSVImportDialogProps {
 
 type Step = "upload" | "mapping" | "amount" | "filters" | "categorize" | "review";
 
-const STEPS: { key: Step; label: string }[] = [
-  { key: "upload", label: "Upload" },
-  { key: "mapping", label: "Map Columns" },
-  { key: "amount", label: "Amount Config" },
-  { key: "filters", label: "Filters" },
-  { key: "categorize", label: "AI Categorize" },
-  { key: "review", label: "Review" },
+// Step keys double as message keys: t(`import.steps.${key}`).
+const STEPS: { key: Step }[] = [
+  { key: "upload" },
+  { key: "mapping" },
+  { key: "amount" },
+  { key: "filters" },
+  { key: "categorize" },
+  { key: "review" },
 ];
 
 const UNCATEGORIZED_VALUE = "__uncategorized__";
 
-const FILTER_OPERATORS: { value: FilterOperator; label: string }[] = [
-  { value: "equals", label: "Equals" },
-  { value: "not_equals", label: "Not Equals" },
-  { value: "contains", label: "Contains" },
-  { value: "not_contains", label: "Not Contains" },
-];
+// Labels: t(`import.filters.operators.${value}`).
+const FILTER_OPERATORS: FilterOperator[] = ["equals", "not_equals", "contains", "not_contains"];
 
+// "auto" gets a translated label at render; the others show their pattern.
 const DATE_FORMAT_OPTIONS: { value: DateFormatOption; label: string }[] = [
-  { value: "auto", label: "Auto-detected" },
+  { value: "auto", label: "" },
   { value: "DMY", label: "DD/MM/YYYY" },
   { value: "MDY", label: "MM/DD/YYYY" },
   { value: "YMD", label: "YYYY-MM-DD" },
@@ -102,12 +101,8 @@ const DATE_FORMAT_LABELS: Record<string, string> = {
   YMD: "YYYY-MM-DD",
 };
 
-const AMOUNT_MODES: { value: AmountMode; label: string; description: string }[] = [
-  { value: "signed", label: "Signed Amount", description: "Amount column has +/- sign" },
-  { value: "type_column", label: "Type Column", description: "Separate column for income/expense" },
-  { value: "always_expense", label: "Always Expense", description: "All rows are expenses" },
-  { value: "always_income", label: "Always Income", description: "All rows are income" },
-];
+// Label and description: t(`import.amount.modes.${mode}.label` / `.description`).
+const AMOUNT_MODES: AmountMode[] = ["signed", "type_column", "always_expense", "always_income"];
 
 export function CSVImportDialog({
   open,
@@ -116,6 +111,7 @@ export function CSVImportDialog({
   onImported,
   walletId,
 }: CSVImportDialogProps) {
+  const { t } = useTranslation();
   const [step, setStep] = useState<Step>("upload");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>("");
@@ -205,11 +201,11 @@ export function CSVImportDialog({
 
   function applySelectedFile(selectedFile: File) {
     if (!selectedFile.name.endsWith(".csv")) {
-      setError("Please select a CSV file");
+      setError(t("import.errors.notCsv"));
       return;
     }
     if (selectedFile.size > 5 * 1024 * 1024) {
-      setError("File size must not exceed 5MB");
+      setError(t("import.errors.tooLarge"));
       return;
     }
     setFile(selectedFile);
@@ -267,13 +263,13 @@ export function CSVImportDialog({
         autoDetectMappings(response.data.columns);
         setStep("mapping");
       } else {
-        setError(response.data.error || "Failed to parse CSV");
-        toast.error("Import failed");
+        setError(response.data.error || t("import.errors.parseFailed"));
+        toast.error(t("import.errors.importFailed"));
       }
     } catch (err) {
       console.error("Failed to parse CSV:", err);
-      setError("Failed to parse CSV file. Please check the format.");
-      toast.error("Import failed");
+      setError(t("import.errors.parseFailedFormat"));
+      toast.error(t("import.errors.importFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -407,11 +403,11 @@ export function CSVImportDialog({
       setAiQuotaExceeded(res.data.quota_exceeded);
       setAiUnavailable(res.data.ai_unavailable);
       if (res.data.usage_warning) {
-        toast.warning(`AI usage at ${res.data.usage_warning.percent_used}%`);
+        toast.warning(t("import.errors.aiUsage", { percent: res.data.usage_warning.percent_used }));
       }
     } catch (err) {
       console.error("Failed to fetch AI suggestions:", err);
-      toast.error("Couldn't fetch AI suggestions — rows will import uncategorized");
+      toast.error(t("import.errors.aiFetchFailed"));
       setSuggestions([]);
     } finally {
       setAiLoading(false);
@@ -468,8 +464,8 @@ export function CSVImportDialog({
       }
     } catch (err) {
       console.error("Failed to execute import:", err);
-      setError("Failed to import transactions. Please try again.");
-      toast.error("Import failed");
+      setError(t("import.errors.executeFailed"));
+      toast.error(t("import.errors.importFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -487,10 +483,8 @@ export function CSVImportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-none w-screen h-screen max-h-screen sm:rounded-none flex flex-col p-0 gap-0">
         <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-4">
-          <DialogTitle>Import Transactions from CSV</DialogTitle>
-          <DialogDescription>
-            Upload a CSV file and map columns to import transactions.
-          </DialogDescription>
+          <DialogTitle>{t("import.title")}</DialogTitle>
+          <DialogDescription>{t("import.description")}</DialogDescription>
         </DialogHeader>
 
         {/* Progress Steps */}
@@ -515,7 +509,7 @@ export function CSVImportDialog({
                   step === s.key ? "font-medium" : "text-muted-foreground"
                 )}
               >
-                {s.label}
+                {t(`import.steps.${s.key}`)}
               </span>
               {index < STEPS.length - 1 && (
                 <div className="w-8 sm:w-12 h-0.5 mx-2 bg-muted" />
@@ -565,15 +559,15 @@ export function CSVImportDialog({
                         setFile(null);
                       }}
                     >
-                      Change File
+                      {t("import.upload.changeFile")}
                     </Button>
                   </div>
                 ) : (
                   <div className="space-y-2">
                     <Upload className="h-12 w-12 mx-auto text-muted-foreground" />
-                    <p className="font-medium">Click to upload CSV file</p>
-                    <p className="text-sm text-muted-foreground">or drag and drop</p>
-                    <p className="text-xs text-muted-foreground">Maximum file size: 5MB</p>
+                    <p className="font-medium">{t("import.upload.clickToUpload")}</p>
+                    <p className="text-sm text-muted-foreground">{t("import.upload.dragAndDrop")}</p>
+                    <p className="text-xs text-muted-foreground">{t("import.upload.maxSize")}</p>
                   </div>
                 )}
               </div>
@@ -586,14 +580,14 @@ export function CSVImportDialog({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>
-                    Amount Column <span className="text-red-500">*</span>
+                    {t("import.mapping.amountColumn")} <span className="text-red-500">*</span>
                   </Label>
                   <Select
                     value={columnMapping.amount}
                     onValueChange={(v) => setColumnMapping({ ...columnMapping, amount: v })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select column..." />
+                      <SelectValue placeholder={t("import.mapping.selectColumn")} />
                     </SelectTrigger>
                     <SelectContent>
                       {parseResult.columns.map((col) => (
@@ -607,14 +601,14 @@ export function CSVImportDialog({
 
                 <div className="space-y-2">
                   <Label>
-                    Date Column <span className="text-red-500">*</span>
+                    {t("import.mapping.dateColumn")} <span className="text-red-500">*</span>
                   </Label>
                   <Select
                     value={columnMapping.date}
                     onValueChange={(v) => setColumnMapping({ ...columnMapping, date: v })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select column..." />
+                      <SelectValue placeholder={t("import.mapping.selectColumn")} />
                     </SelectTrigger>
                     <SelectContent>
                       {parseResult.columns.map((col) => (
@@ -627,9 +621,9 @@ export function CSVImportDialog({
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Note Column(s) (Optional)</Label>
+                  <Label>{t("import.mapping.noteColumns")}</Label>
                   <p className="text-xs text-muted-foreground">
-                    Pick one or more columns to merge into the note, in the order you add them.
+                    {t("import.mapping.noteHint")}
                   </p>
                   {(columnMapping.note ?? []).length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
@@ -664,7 +658,7 @@ export function CSVImportDialog({
                       }
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="Add a column..." />
+                        <SelectValue placeholder={t("import.mapping.addColumn")} />
                       </SelectTrigger>
                       <SelectContent>
                         {parseResult.columns
@@ -680,16 +674,16 @@ export function CSVImportDialog({
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Category Column (Optional)</Label>
+                  <Label>{t("import.mapping.categoryColumn")}</Label>
                   <Select
                     value={columnMapping.category || "__none__"}
                     onValueChange={(v) => setColumnMapping({ ...columnMapping, category: v })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select column..." />
+                      <SelectValue placeholder={t("import.mapping.selectColumn")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none__">None</SelectItem>
+                      <SelectItem value="__none__">{t("common.none")}</SelectItem>
                       {parseResult.columns.map((col) => (
                         <SelectItem key={col} value={col}>
                           {col}
@@ -700,16 +694,16 @@ export function CSVImportDialog({
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Tags Column (Optional)</Label>
+                  <Label>{t("import.mapping.tagsColumn")}</Label>
                   <Select
                     value={columnMapping.tags || "__none__"}
                     onValueChange={(v) => setColumnMapping({ ...columnMapping, tags: v })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select column..." />
+                      <SelectValue placeholder={t("import.mapping.selectColumn")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none__">None</SelectItem>
+                      <SelectItem value="__none__">{t("common.none")}</SelectItem>
                       {parseResult.columns.map((col) => (
                         <SelectItem key={col} value={col}>
                           {col}
@@ -718,7 +712,7 @@ export function CSVImportDialog({
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    Comma or semicolon separated tag names
+                    {t("import.mapping.tagsHint")}
                   </p>
                 </div>
               </div>
@@ -734,10 +728,10 @@ export function CSVImportDialog({
                 return (
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
-                      <Label>Date Format</Label>
+                      <Label>{t("import.mapping.dateFormat")}</Label>
                       {detectedAmbiguous && (
                         <Badge variant="outline" className="gap-1 text-amber-600 border-amber-300">
-                          <AlertCircle className="h-3 w-3" /> Ambiguous — please confirm
+                          <AlertCircle className="h-3 w-3" /> {t("import.mapping.ambiguous")}
                         </Badge>
                       )}
                     </div>
@@ -751,16 +745,18 @@ export function CSVImportDialog({
                       <SelectContent>
                         {DATE_FORMAT_OPTIONS.map((opt) => (
                           <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
+                            {opt.value === "auto" ? t("import.mapping.autoDetected") : opt.label}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground">
-                      Detected format: {DATE_FORMAT_LABELS[detectedFormat] ?? detectedFormat}
-                      {detectedAmbiguous
-                        ? " — dates in this file could be read more than one way, please verify."
-                        : ""}
+                      {t(
+                        detectedAmbiguous
+                          ? "import.mapping.detectedFormatAmbiguous"
+                          : "import.mapping.detectedFormat",
+                        { format: DATE_FORMAT_LABELS[detectedFormat] ?? detectedFormat },
+                      )}
                     </p>
                   </div>
                 );
@@ -768,7 +764,9 @@ export function CSVImportDialog({
 
               {/* Sample Data Preview */}
               <div className="mt-4">
-                <Label className="mb-2 block">Sample Data ({parseResult.total_rows} total rows)</Label>
+                <Label className="mb-2 block">
+                  {t("import.mapping.sampleData", { count: parseResult.total_rows })}
+                </Label>
                 <div className="border rounded-lg overflow-x-auto">
                   <Table>
                     <TableHeader>
@@ -801,35 +799,37 @@ export function CSVImportDialog({
           {step === "amount" && parseResult && (
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label>How should amounts be interpreted?</Label>
+                <Label>{t("import.amount.question")}</Label>
                 <div className="grid gap-2">
                   {AMOUNT_MODES.map((mode) => (
                     <Card
-                      key={mode.value}
+                      key={mode}
                       className={cn(
                         "cursor-pointer transition-colors",
-                        amountConfig.mode === mode.value
+                        amountConfig.mode === mode
                           ? "border-primary bg-primary/5"
                           : "hover:border-muted-foreground/50"
                       )}
-                      onClick={() => setAmountConfig({ ...amountConfig, mode: mode.value })}
+                      onClick={() => setAmountConfig({ ...amountConfig, mode })}
                     >
                       <CardContent className="p-4 flex items-center gap-3">
                         <div
                           className={cn(
                             "w-4 h-4 rounded-full border-2",
-                            amountConfig.mode === mode.value
+                            amountConfig.mode === mode
                               ? "border-primary bg-primary"
                               : "border-muted-foreground"
                           )}
                         >
-                          {amountConfig.mode === mode.value && (
+                          {amountConfig.mode === mode && (
                             <Check className="h-3 w-3 text-primary-foreground" />
                           )}
                         </div>
                         <div>
-                          <p className="font-medium">{mode.label}</p>
-                          <p className="text-sm text-muted-foreground">{mode.description}</p>
+                          <p className="font-medium">{t(`import.amount.modes.${mode}.label`)}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {t(`import.amount.modes.${mode}.description`)}
+                          </p>
                         </div>
                       </CardContent>
                     </Card>
@@ -841,17 +841,17 @@ export function CSVImportDialog({
                 <div className="space-y-4 mt-4 p-4 border rounded-lg bg-muted/50">
                   <div className="space-y-2">
                     <Label>
-                      Type Column <span className="text-red-500">*</span>
+                      {t("import.amount.typeColumn")} <span className="text-red-500">*</span>
                     </Label>
                     <Select
                       value={columnMapping.type || "__none__"}
                       onValueChange={(v) => setColumnMapping({ ...columnMapping, type: v })}
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="Select column..." />
+                        <SelectValue placeholder={t("import.mapping.selectColumn")} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="__none__">Select a column...</SelectItem>
+                        <SelectItem value="__none__">{t("import.amount.selectAColumn")}</SelectItem>
                         {parseResult.columns.map((col) => (
                           <SelectItem key={col} value={col}>
                             {col}
@@ -864,10 +864,10 @@ export function CSVImportDialog({
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>
-                        Income Value <span className="text-red-500">*</span>
+                        {t("import.amount.incomeValue")} <span className="text-red-500">*</span>
                       </Label>
                       <Input
-                        placeholder="e.g., Income, Credit, +"
+                        placeholder={t("import.amount.incomePlaceholder")}
                         value={amountConfig.income_value || ""}
                         onChange={(e) =>
                           setAmountConfig({ ...amountConfig, income_value: e.target.value })
@@ -875,17 +875,19 @@ export function CSVImportDialog({
                       />
                       {columnMapping.type && columnMapping.type !== "__none__" && parseResult.unique_values[columnMapping.type] && (
                         <p className="text-xs text-muted-foreground">
-                          Values: {parseResult.unique_values[columnMapping.type].slice(0, 5).join(", ")}
+                          {t("import.amount.values", {
+                            values: parseResult.unique_values[columnMapping.type].slice(0, 5).join(", "),
+                          })}
                         </p>
                       )}
                     </div>
 
                     <div className="space-y-2">
                       <Label>
-                        Expense Value <span className="text-red-500">*</span>
+                        {t("import.amount.expenseValue")} <span className="text-red-500">*</span>
                       </Label>
                       <Input
-                        placeholder="e.g., Expense, Debit, -"
+                        placeholder={t("import.amount.expensePlaceholder")}
                         value={amountConfig.expense_value || ""}
                         onChange={(e) =>
                           setAmountConfig({ ...amountConfig, expense_value: e.target.value })
@@ -903,19 +905,19 @@ export function CSVImportDialog({
             <div className="space-y-4">
               <div className="flex justify-between items-center">
                 <div>
-                  <Label>Row Filters (Optional)</Label>
+                  <Label>{t("import.filters.title")}</Label>
                   <p className="text-sm text-muted-foreground">
-                    Only import rows that match these conditions
+                    {t("import.filters.hint")}
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={addFilter}>
-                  <Plus className="h-4 w-4 mr-1" /> Add Filter
+                  <Plus className="h-4 w-4 mr-1" /> {t("import.filters.add")}
                 </Button>
               </div>
 
               {filters.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
-                  <p>No filters added. All {parseResult.total_rows} rows will be imported.</p>
+                  <p>{t("import.filters.empty", { count: parseResult.total_rows })}</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -946,15 +948,15 @@ export function CSVImportDialog({
                         </SelectTrigger>
                         <SelectContent>
                           {FILTER_OPERATORS.map((op) => (
-                            <SelectItem key={op.value} value={op.value}>
-                              {op.label}
+                            <SelectItem key={op} value={op}>
+                              {t(`import.filters.operators.${op}`)}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
 
                       <Input
-                        placeholder="Value..."
+                        placeholder={t("import.filters.valuePlaceholder")}
                         value={filter.value}
                         onChange={(e) => updateFilter(index, "value", e.target.value)}
                         className="flex-1"
@@ -982,12 +984,9 @@ export function CSVImportDialog({
                 <div className="space-y-1">
                   <Label className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-primary" />
-                    Auto-categorize with AI
+                    {t("import.categorize.toggle")}
                   </Label>
-                  <p className="text-sm text-muted-foreground">
-                    Suggest a category for transactions that don&apos;t already have one,
-                    using the whole row as context. Review and adjust below before importing.
-                  </p>
+                  <p className="text-sm text-muted-foreground">{t("import.categorize.toggleHint")}</p>
                 </div>
                 <Switch
                   checked={aiEnabled}
@@ -997,9 +996,9 @@ export function CSVImportDialog({
 
               {aiEnabled && !aiFetched && !aiLoading && (
                 <div className="flex flex-col items-center gap-3 py-12 text-center text-muted-foreground">
-                  <p>Suggest categories for uncategorized transactions using AI.</p>
+                  <p>{t("import.categorize.prompt")}</p>
                   <Button onClick={fetchSuggestions} disabled={isLoading}>
-                    <Sparkles className="h-4 w-4 mr-2" /> Suggest Categories
+                    <Sparkles className="h-4 w-4 mr-2" /> {t("import.categorize.suggest")}
                   </Button>
                 </div>
               )}
@@ -1007,48 +1006,46 @@ export function CSVImportDialog({
               {aiEnabled && aiLoading && (
                 <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
                   <Loader2 className="h-5 w-5 animate-spin" />
-                  Analyzing transactions…
+                  {t("import.categorize.analyzing")}
                 </div>
               )}
 
               {aiEnabled && !aiLoading && aiUnavailable && (
                 <div className="flex items-center gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-700">
                   <AlertCircle className="h-4 w-4 shrink-0" />
-                  The AI service is unavailable right now. Learned rules were still applied. Pick
-                  categories for the other rows below, or continue and they import uncategorized.
+                  {t("import.categorize.unavailable")}
                 </div>
               )}
 
               {aiEnabled && !aiLoading && aiQuotaExceeded && (
                 <div className="flex items-center gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-700">
                   <AlertCircle className="h-4 w-4" />
-                  AI quota reached — some rows were left uncategorized.
+                  {t("import.categorize.quotaExceeded")}
                 </div>
               )}
 
               {aiEnabled && !aiLoading && aiFetched && suggestions.length === 0 && (
                 <div className="py-12 text-center text-muted-foreground">
-                  <p>No uncategorized transactions to suggest.</p>
+                  <p>{t("import.categorize.empty")}</p>
                 </div>
               )}
 
               {aiEnabled && !aiLoading && suggestions.length > 0 && (
                 <>
                 <p className="text-xs text-muted-foreground">
-                  Keep a <span className="font-medium">keyword</span> to teach this category for every
-                  transaction containing it, now and on future imports. Clear it to apply the
-                  category to this row only. Rows marked{" "}
-                  <span className="font-medium">old category</span> group everything your file
-                  filed under that name; your choice is saved for the next import.
+                  <Trans
+                    i18nKey="import.categorize.help"
+                    components={{ b: <span className="font-medium" /> }}
+                  />
                 </p>
                 <div className="border rounded-lg overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Description</TableHead>
-                        <TableHead className="whitespace-nowrap text-right"># Txns</TableHead>
-                        <TableHead className="w-[160px]">Apply to (keyword)</TableHead>
-                        <TableHead className="w-[190px]">Category</TableHead>
+                        <TableHead>{t("import.categorize.colDescription")}</TableHead>
+                        <TableHead className="whitespace-nowrap text-right">{t("import.categorize.colCount")}</TableHead>
+                        <TableHead className="w-[160px]">{t("import.categorize.colKeyword")}</TableHead>
+                        <TableHead className="w-[190px]">{t("common.category")}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1057,12 +1054,12 @@ export function CSVImportDialog({
                           <TableCell className="max-w-[520px]" title={s.signature}>
                             <div className="flex items-center gap-2">
                               {s.kind === "source_category" && (
-                                <Badge variant="outline" className="shrink-0">old category</Badge>
+                                <Badge variant="outline" className="shrink-0">{t("import.categorize.oldCategory")}</Badge>
                               )}
                               <span className="truncate">{s.signature}</span>
                               {s.source === "rule" && (
                                 <Badge variant="secondary" className="shrink-0 gap-1">
-                                  <Sparkles className="h-3 w-3" /> learned
+                                  <Sparkles className="h-3 w-3" /> {t("import.categorize.learned")}
                                 </Badge>
                               )}
                             </div>
@@ -1071,7 +1068,7 @@ export function CSVImportDialog({
                                 className="mt-1 truncate text-xs text-muted-foreground"
                                 title={s.examples.join(", ")}
                               >
-                                e.g. {s.examples.join(", ")}
+                                {t("import.categorize.examples", { examples: s.examples.join(", ") })}
                               </p>
                             )}
                           </TableCell>
@@ -1079,12 +1076,12 @@ export function CSVImportDialog({
                           <TableCell>
                             {s.kind === "source_category" ? (
                               <span className="text-xs text-muted-foreground">
-                                all &ldquo;{s.signature}&rdquo; rows
+                                {t("import.categorize.allRows", { name: s.signature })}
                               </span>
                             ) : (
                             <Input
                               value={keywords[s.key] ?? ""}
-                              placeholder="(this row only)"
+                              placeholder={t("import.categorize.thisRowOnly")}
                               onChange={(e) =>
                                 setKeywords({ ...keywords, [s.key]: e.target.value })
                               }
@@ -1106,7 +1103,7 @@ export function CSVImportDialog({
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value={UNCATEGORIZED_VALUE}>Uncategorized</SelectItem>
+                                <SelectItem value={UNCATEGORIZED_VALUE}>{t("common.uncategorized")}</SelectItem>
                                 {categories.map((c) => (
                                   <SelectItem key={c.id} value={c.id}>
                                     <span className="flex items-center gap-2">
@@ -1128,7 +1125,7 @@ export function CSVImportDialog({
 
               {!aiEnabled && (
                 <div className="py-12 text-center text-muted-foreground">
-                  <p>AI categorization is off. Transactions will import with their mapped category (if any).</p>
+                  <p>{t("import.categorize.off")}</p>
                 </div>
               )}
             </div>
@@ -1142,30 +1139,37 @@ export function CSVImportDialog({
                   <div className="grid gap-4">
                     <Card>
                       <CardContent className="p-4">
-                        <h4 className="font-medium mb-2">Import Summary</h4>
+                        <h4 className="font-medium mb-2">{t("import.review.summary")}</h4>
                         <dl className="space-y-1 text-sm">
                           <div className="flex justify-between">
-                            <dt className="text-muted-foreground">File:</dt>
+                            <dt className="text-muted-foreground">{t("import.review.file")}</dt>
                             <dd>{file?.name}</dd>
                           </div>
                           <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Total Rows:</dt>
+                            <dt className="text-muted-foreground">{t("import.review.totalRows")}</dt>
                             <dd>{parseResult.total_rows}</dd>
                           </div>
                           <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Amount Mode:</dt>
-                            <dd>{AMOUNT_MODES.find((m) => m.value === amountConfig.mode)?.label}</dd>
+                            <dt className="text-muted-foreground">{t("import.review.amountMode")}</dt>
+                            <dd>{t(`import.amount.modes.${amountConfig.mode}.label`)}</dd>
                           </div>
                           <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Filters:</dt>
-                            <dd>{filters.length > 0 ? `${filters.length} filter(s)` : "None"}</dd>
+                            <dt className="text-muted-foreground">{t("import.review.filters")}</dt>
+                            <dd>
+                              {filters.length > 0
+                                ? t("import.review.filterCount", { count: filters.length })
+                                : t("common.none")}
+                            </dd>
                           </div>
                           <div className="flex justify-between">
-                            <dt className="text-muted-foreground">AI Categorization:</dt>
+                            <dt className="text-muted-foreground">{t("import.review.aiCategorization")}</dt>
                             <dd>
                               {aiEnabled && suggestions.length > 0
-                                ? `${Object.values(aiOverrides).filter((id) => id).length}/${suggestions.length} categorized`
-                                : "Off"}
+                                ? t("import.review.categorizedCount", {
+                                    done: Object.values(aiOverrides).filter((id) => id).length,
+                                    total: suggestions.length,
+                                  })
+                                : t("import.review.off")}
                             </dd>
                           </div>
                         </dl>
@@ -1174,31 +1178,31 @@ export function CSVImportDialog({
 
                     <Card>
                       <CardContent className="p-4">
-                        <h4 className="font-medium mb-2">Column Mapping</h4>
+                        <h4 className="font-medium mb-2">{t("import.review.columnMapping")}</h4>
                         <dl className="space-y-1 text-sm">
                           <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Amount:</dt>
+                            <dt className="text-muted-foreground">{t("import.review.amount")}</dt>
                             <dd>{columnMapping.amount}</dd>
                           </div>
                           <div className="flex justify-between">
-                            <dt className="text-muted-foreground">Date:</dt>
+                            <dt className="text-muted-foreground">{t("import.review.date")}</dt>
                             <dd>{columnMapping.date}</dd>
                           </div>
                           {columnMapping.note && columnMapping.note.length > 0 && (
                             <div className="flex justify-between">
-                              <dt className="text-muted-foreground">Note:</dt>
+                              <dt className="text-muted-foreground">{t("import.review.note")}</dt>
                               <dd>{columnMapping.note.join(" - ")}</dd>
                             </div>
                           )}
                           {columnMapping.category && columnMapping.category !== "__none__" && (
                             <div className="flex justify-between">
-                              <dt className="text-muted-foreground">Category:</dt>
+                              <dt className="text-muted-foreground">{t("import.review.category")}</dt>
                               <dd>{columnMapping.category}</dd>
                             </div>
                           )}
                           {columnMapping.tags && columnMapping.tags !== "__none__" && (
                             <div className="flex justify-between">
-                              <dt className="text-muted-foreground">Tags:</dt>
+                              <dt className="text-muted-foreground">{t("import.review.tags")}</dt>
                               <dd>{columnMapping.tags}</dd>
                             </div>
                           )}
@@ -1214,40 +1218,40 @@ export function CSVImportDialog({
                       <div className="w-16 h-16 mx-auto bg-green-100 rounded-full flex items-center justify-center mb-4">
                         <Check className="h-8 w-8 text-green-600" />
                       </div>
-                      <h3 className="text-lg font-medium text-green-600">Import Complete!</h3>
+                      <h3 className="text-lg font-medium text-green-600">{t("import.review.complete")}</h3>
                     </div>
                   ) : (
                     <div className="text-center py-4">
                       <div className="w-16 h-16 mx-auto bg-red-100 rounded-full flex items-center justify-center mb-4">
                         <X className="h-8 w-8 text-red-600" />
                       </div>
-                      <h3 className="text-lg font-medium text-red-600">Import Failed</h3>
+                      <h3 className="text-lg font-medium text-red-600">{t("import.review.failed")}</h3>
                       <p className="text-sm text-muted-foreground">{executeResult.error}</p>
                     </div>
                   )}
 
                   <Card>
                     <CardContent className="p-4">
-                      <h4 className="font-medium mb-2">Results</h4>
+                      <h4 className="font-medium mb-2">{t("import.review.results")}</h4>
                       <dl className="space-y-1 text-sm">
                         <div className="flex justify-between">
-                          <dt className="text-muted-foreground">Total Rows:</dt>
+                          <dt className="text-muted-foreground">{t("import.review.totalRows")}</dt>
                           <dd>{executeResult.stats.total_rows}</dd>
                         </div>
                         <div className="flex justify-between text-green-600">
-                          <dt>Imported:</dt>
+                          <dt>{t("import.review.imported")}</dt>
                           <dd>{executeResult.stats.imported}</dd>
                         </div>
                         <div className="flex justify-between text-yellow-600">
-                          <dt>Skipped (Filtered):</dt>
+                          <dt>{t("import.review.skippedFiltered")}</dt>
                           <dd>{executeResult.stats.skipped_filtered}</dd>
                         </div>
                         <div className="flex justify-between text-yellow-600">
-                          <dt>Skipped (Duplicates):</dt>
+                          <dt>{t("import.review.skippedDuplicates")}</dt>
                           <dd>{executeResult.stats.skipped_duplicates}</dd>
                         </div>
                         <div className="flex justify-between text-red-600">
-                          <dt>Errors:</dt>
+                          <dt>{t("import.review.errors")}</dt>
                           <dd>{executeResult.stats.errors}</dd>
                         </div>
                       </dl>
@@ -1257,7 +1261,7 @@ export function CSVImportDialog({
                   {executeResult.created_categories.length > 0 && (
                     <Card>
                       <CardContent className="p-4">
-                        <h4 className="font-medium mb-2">New Categories Created</h4>
+                        <h4 className="font-medium mb-2">{t("import.review.newCategories")}</h4>
                         <div className="flex flex-wrap gap-1">
                           {executeResult.created_categories.map((cat) => (
                             <span
@@ -1275,7 +1279,7 @@ export function CSVImportDialog({
                   {executeResult.created_tags.length > 0 && (
                     <Card>
                       <CardContent className="p-4">
-                        <h4 className="font-medium mb-2">New Tags Created</h4>
+                        <h4 className="font-medium mb-2">{t("import.review.newTags")}</h4>
                         <div className="flex flex-wrap gap-1">
                           {executeResult.created_tags.map((tag) => (
                             <span
@@ -1294,12 +1298,12 @@ export function CSVImportDialog({
                     <Card>
                       <CardContent className="p-4">
                         <h4 className="font-medium mb-2 text-red-600 flex items-center gap-2">
-                          <AlertCircle className="h-4 w-4" /> Errors
+                          <AlertCircle className="h-4 w-4" /> {t("import.review.errorsTitle")}
                         </h4>
                         <div className="max-h-40 overflow-y-auto space-y-1 text-sm">
                           {executeResult.errors.map((err, i) => (
                             <p key={i} className="text-red-600">
-                              Row {err.row}: {err.error}
+                              {t("import.review.rowError", { row: err.row, error: err.error })}
                             </p>
                           ))}
                         </div>
@@ -1332,19 +1336,19 @@ export function CSVImportDialog({
                 }}
                 disabled={isLoading}
               >
-                <ArrowLeft className="h-4 w-4 mr-2" /> Back
+                <ArrowLeft className="h-4 w-4 mr-2" /> {t("common.back")}
               </Button>
             )}
           </div>
 
           <div className="flex gap-2">
             <Button variant="outline" onClick={handleClose} disabled={isLoading}>
-              {executeResult ? "Close" : "Cancel"}
+              {executeResult ? t("common.close") : t("common.cancel")}
             </Button>
 
             {step === "upload" && (
               <Button onClick={handleParse} disabled={!file || isLoading}>
-                {isLoading ? "Parsing..." : "Continue"}
+                {isLoading ? t("import.nav.parsing") : t("import.nav.continue")}
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             )}
@@ -1354,7 +1358,7 @@ export function CSVImportDialog({
                 onClick={() => goToStep("amount")}
                 disabled={!canProceedFromMapping() || isLoading}
               >
-                Continue
+                {t("import.nav.continue")}
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             )}
@@ -1364,33 +1368,33 @@ export function CSVImportDialog({
                 onClick={() => goToStep("filters")}
                 disabled={!canProceedFromAmount() || isLoading}
               >
-                Continue
+                {t("import.nav.continue")}
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             )}
 
             {step === "filters" && (
               <Button onClick={() => goToStep("categorize")} disabled={isLoading}>
-                Continue
+                {t("import.nav.continue")}
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             )}
 
             {step === "categorize" && (
               <Button onClick={() => goToStep("review")} disabled={isLoading}>
-                Continue
+                {t("import.nav.continue")}
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             )}
 
             {step === "review" && !executeResult && (
               <Button onClick={handleExecute} disabled={isLoading}>
-                {isLoading ? "Importing..." : "Import Transactions"}
+                {isLoading ? t("import.nav.importing") : t("import.nav.import")}
               </Button>
             )}
 
             {step === "review" && executeResult && executeResult.success && (
-              <Button onClick={handleClose}>Done</Button>
+              <Button onClick={handleClose}>{t("import.nav.done")}</Button>
             )}
           </div>
         </div>

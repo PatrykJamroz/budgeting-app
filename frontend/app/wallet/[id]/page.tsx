@@ -17,6 +17,8 @@ import {
   Plus, Upload, X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Trans, useTranslation } from "react-i18next";
+import { useLocale } from "@/i18n/useLocale";
 import { axiosInstance } from "@/api/axiosInstance";
 import { exportWalletCsv } from "@/api/exports";
 import { fetchTransferPeer } from "@/api/transfers";
@@ -49,7 +51,8 @@ import {
 import { ParsedEntry } from "@/lib/quickEntry";
 import { formatCurrency } from "@/lib/currency";
 import {
-  addDays, dayLabel, daysBetween, formatDateForAPI, monthFirst, monthLast, MONTH_NAMES, parseTypedDate, shiftMonth,
+  addDays, dayLabel, daysBetween, formatDateForAPI, monthFirst, monthLast, monthYearLabel, parseTypedDate, shiftMonth,
+  weekdayShort,
 } from "@/lib/dates";
 
 type TransferEditValues = {
@@ -66,6 +69,8 @@ const EMPTY_FILTERS: SearchFilters = { category: "", tag: "", date_from: "", dat
 export default function WalletPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const { t } = useTranslation();
+  const { locale } = useLocale();
   const walletId = params.id;
   const today = formatDateForAPI(new Date());
 
@@ -316,11 +321,11 @@ export default function WalletPage() {
 
       toast.success(
         link
-          ? `Logged ${formatCurrency(amount, wallet.currency)} back for ${link.note}.`
-          : `Saved ${formatCurrency(amount, wallet.currency)} on ${dayLabel(selected)}.`,
+          ? t("wallet.page.toast.savedBack", { amount: formatCurrency(amount, wallet.currency), note: link.note })
+          : t("wallet.page.toast.saved", { amount: formatCurrency(amount, wallet.currency), day: dayLabel(selected, locale) }),
         {
           action: {
-            label: "Undo",
+            label: t("common.undo"),
             onClick: async () => {
               await axiosInstance.delete(`transactions/${created.id}/`);
               if (link && previousReceived !== null) {
@@ -333,7 +338,7 @@ export default function WalletPage() {
       );
     } catch (error) {
       console.error("Failed to save:", error);
-      toast.error("Could not save. Check the amount and try again.");
+      toast.error(t("wallet.page.toast.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -343,9 +348,9 @@ export default function WalletPage() {
     try {
       await axiosInstance.delete(`transactions/${tx.id}/`);
       await refreshAll();
-      toast(`Deleted ${tx.note}.`, {
+      toast(t("wallet.page.toast.deleted", { note: tx.note }), {
         action: {
-          label: "Undo",
+          label: t("common.undo"),
           onClick: async () => {
             await axiosInstance.post(`wallets/${walletId}/transactions/`, {
               note: tx.note,
@@ -363,7 +368,7 @@ export default function WalletPage() {
       });
     } catch (error) {
       console.error("Failed to delete:", error);
-      toast.error("Could not delete the transaction.");
+      toast.error(t("wallet.page.toast.deleteFailed"));
     }
   }
 
@@ -381,15 +386,15 @@ export default function WalletPage() {
           tag_ids: [],
         });
         await axiosInstance.patch(`transactions/${tx.id}/`, { refund_received: tx.refund_expected });
-        toast.success(`Logged ${formatCurrency(left, wallet.currency)} back on ${dayLabel(selected)}.`);
+        toast.success(t("wallet.page.toast.refundLogged", { amount: formatCurrency(left, wallet.currency), day: dayLabel(selected, locale) }));
       } else {
         await axiosInstance.patch(`transactions/${tx.id}/`, { refund_expected: tx.refund_received });
-        toast(`Closed ${tx.note}. No money is expected back.`);
+        toast(t("wallet.page.toast.refundClosed", { note: tx.note }));
       }
       await refreshAll();
     } catch (error) {
       console.error("Failed to update the refund:", error);
-      toast.error("Could not update the refund.");
+      toast.error(t("wallet.page.toast.refundFailed"));
     }
   }
 
@@ -403,7 +408,7 @@ export default function WalletPage() {
     if (loadingTransferId || !wallet) return;
     const peerWallet = tx.peer_wallet;
     if (!tx.transfer_ref || !peerWallet) {
-      toast.error("This transfer is missing its other side.");
+      toast.error(t("wallet.page.toast.transferMissingSide"));
       return;
     }
     setLoadingTransferId(tx.id);
@@ -424,7 +429,7 @@ export default function WalletPage() {
         fromAmount = Math.abs(Number(tx.amount));
         toAmount = fromAmount;
       } else {
-        toast.error("Could not load the other side of this transfer.");
+        toast.error(t("wallet.page.toast.transferLoadFailed"));
         return;
       }
       setEditingTransfer(tx);
@@ -448,8 +453,8 @@ export default function WalletPage() {
     return (
       <ProtectedRoute>
         <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F5F4EF]">
-          <p className="text-sm text-muted-foreground">Could not load this wallet.</p>
-          <Button variant="outline" onClick={() => window.location.reload()}>Try again</Button>
+          <p className="text-sm text-muted-foreground">{t("wallet.page.loadFailed")}</p>
+          <Button variant="outline" onClick={() => window.location.reload()}>{t("wallet.page.tryAgain")}</Button>
         </div>
       </ProtectedRoute>
     );
@@ -471,8 +476,8 @@ export default function WalletPage() {
   const expenseCount = periodTxs.filter((tx) => Number(tx.amount) < 0).length;
   const refundTotal = openRefunds.reduce((s, tx) => s + refundLeft(tx), 0);
   const periodTitle = range
-    ? `${dayLabel(range.from)}.${range.from.slice(0, 4)} – ${dayLabel(range.to)}.${range.to.slice(0, 4)}`
-    : `${MONTH_NAMES[Number(selected.slice(5, 7)) - 1]} ${selected.slice(0, 4)}`;
+    ? `${dayLabel(range.from, locale)}.${range.from.slice(0, 4)} – ${dayLabel(range.to, locale)}.${range.to.slice(0, 4)}`
+    : monthYearLabel(Number(selected.slice(0, 4)), Number(selected.slice(5, 7)) - 1, locale);
   const listTo = periodTo > today ? today : periodTo;
   const month = Number(selected.slice(5, 7));
   const year = Number(selected.slice(0, 4));
@@ -490,7 +495,7 @@ export default function WalletPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuLabel>Wallets</DropdownMenuLabel>
+                <DropdownMenuLabel>{t("common.wallets")}</DropdownMenuLabel>
                 {wallets.map((w) => (
                   <DropdownMenuItem key={w.id} onSelect={() => router.push(`/wallet/${w.id}`)}>
                     <span className={w.id === walletId ? "font-semibold" : ""}>{w.name}</span>
@@ -498,7 +503,7 @@ export default function WalletPage() {
                   </DropdownMenuItem>
                 ))}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => router.push("/dashboard")}>All wallets</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => router.push("/dashboard")}>{t("wallet.page.allWallets")}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -509,32 +514,32 @@ export default function WalletPage() {
             <div className="ml-auto flex items-center gap-2">
               <AIAssistant walletId={walletId} walletName={wallet.name} />
               <Button variant="outline" size="sm" onClick={() => router.push(`/wallet/${walletId}/metrics`)}>
-                <BarChart3 className="mr-1.5 h-4 w-4" /> Metrics
+                <BarChart3 className="mr-1.5 h-4 w-4" /> {t("wallet.page.metrics")}
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" className="h-9 w-9" aria-label="Wallet actions">
+                  <Button variant="outline" size="icon" className="h-9 w-9" aria-label={t("wallet.page.actions")}>
                     <MoreHorizontal className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuItem onSelect={() => setEditWalletOpen(true)}>Edit wallet and starting value</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setEditWalletOpen(true)}>{t("wallet.page.editWallet")}</DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={async () => {
                       try {
                         await exportWalletCsv(walletId);
-                        toast.success("Export downloaded");
+                        toast.success(t("wallet.page.exportDone"));
                       } catch {
-                        toast.error("Export failed");
+                        toast.error(t("wallet.page.exportFailed"));
                       }
                     }}
                   >
-                    Export CSV
+                    {t("wallet.page.exportCsv")}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => router.push("/settings")}>Recurring transactions</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => router.push("/settings")}>{t("wallet.page.recurring")}</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem className="text-red-600 focus:text-red-700" onSelect={() => setDeleteWalletOpen(true)}>
-                    Delete wallet
+                    {t("wallet.page.deleteWallet")}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -547,7 +552,7 @@ export default function WalletPage() {
           {/* Balance + last entry */}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <div className="text-xs text-muted-foreground">Balance today</div>
+              <div className="text-xs text-muted-foreground">{t("wallet.page.balanceToday")}</div>
               <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
                 {formatCurrency(wallet.balance, wallet.currency)}
               </div>
@@ -556,19 +561,25 @@ export default function WalletPage() {
               <div className="text-right text-[13px] text-muted-foreground">
                 {last ? (
                   <>
-                    Last entry <strong className="text-foreground">{dayLabel(last)}.{last.slice(0, 4)}</strong>
+                    <Trans
+                      i18nKey="wallet.page.lastEntry"
+                      values={{ day: `${dayLabel(last, locale)}.${last.slice(0, 4)}` }}
+                      components={{ b: <strong className="text-foreground" /> }}
+                    />
                     <br />
                     <span className="text-xs">
-                      {daysBetween(last, today) === 0 ? "today" : `${daysBetween(last, today)} days ago`}
+                      {daysBetween(last, today) === 0
+                        ? t("wallet.page.todayLower")
+                        : t("wallet.page.daysAgo", { count: daysBetween(last, today) })}
                     </span>
                   </>
                 ) : (
-                  "No entries yet"
+                  t("wallet.page.noEntriesYet")
                 )}
               </div>
               {last && addDays(last, 1) <= today && (
                 <Button variant="outline" className="border-foreground" onClick={() => goTo(addDays(last, 1))}>
-                  Continue after it →
+                  {t("wallet.page.continueAfter")}
                 </Button>
               )}
             </div>
@@ -578,13 +589,13 @@ export default function WalletPage() {
           {/* Phones use the Quick add screen (the round + button) instead. */}
           <section className="hidden flex-col gap-3 rounded-2xl border bg-white p-4 sm:flex sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="icon" aria-label="Earlier day" onClick={() => goTo(addDays(selected, -1))}>
+              <Button variant="outline" size="icon" aria-label={t("wallet.page.earlierDay")} onClick={() => goTo(addDays(selected, -1))}>
                 <ChevronLeft className="h-4 w-4" />
               </Button>
               <div className="flex h-9 items-center gap-2 rounded-lg bg-muted px-3 font-semibold">
                 <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                <span>{dayLabel(selected).slice(0, 3)}</span>
-                <label htmlFor="entry-date" className="sr-only">Date, as day.month</label>
+                <span>{weekdayShort(selected, locale)}</span>
+                <label htmlFor="entry-date" className="sr-only">{t("wallet.page.dateInput")}</label>
                 <input
                   id="entry-date"
                   value={dateText ?? `${selected.slice(8, 10)}.${selected.slice(5, 7)}.${selected.slice(0, 4)}`}
@@ -604,17 +615,17 @@ export default function WalletPage() {
               <Button
                 variant="outline"
                 size="icon"
-                aria-label="Later day"
+                aria-label={t("wallet.page.laterDay")}
                 disabled={selected >= today}
                 onClick={() => goTo(addDays(selected, 1))}
               >
                 <ChevronRight className="h-4 w-4" />
               </Button>
               <Button variant="outline" size="sm" className="h-9" onClick={() => goTo(today)} disabled={selected === today}>
-                Today
+                {t("common.today")}
               </Button>
               <span className="ml-auto text-xs text-muted-foreground">
-                The date stays after each save. Type <span className="font-mono">14.11</span> to jump.
+                <Trans i18nKey="wallet.page.dateHint" components={{ m: <span className="font-mono" /> }} />
               </span>
             </div>
             <QuickEntryLine
@@ -646,8 +657,8 @@ export default function WalletPage() {
             <section className="min-w-0 flex-[999_1_600px] overflow-hidden rounded-2xl border bg-white">
               {searchActive ? (
                 <div className="flex items-center gap-3 border-b px-4 py-3 sm:px-5">
-                  <h2 className="text-base font-bold">Search results</h2>
-                  <span className="text-xs text-muted-foreground">all dates, newest first</span>
+                  <h2 className="text-base font-bold">{t("wallet.page.searchResults")}</h2>
+                  <span className="text-xs text-muted-foreground">{t("wallet.page.searchResultsNote")}</span>
                 </div>
               ) : (
                 <>
@@ -656,7 +667,7 @@ export default function WalletPage() {
                       variant="outline"
                       size="icon"
                       className="h-8 w-8"
-                      aria-label="Previous month"
+                      aria-label={t("wallet.page.previousMonth")}
                       onClick={() => goTo(shiftMonth(range ? range.from : selected, -1))}
                     >
                       <ChevronLeft className="h-4 w-4" />
@@ -666,7 +677,7 @@ export default function WalletPage() {
                       variant="outline"
                       size="icon"
                       className="h-8 w-8"
-                      aria-label="Next month"
+                      aria-label={t("wallet.page.nextMonth")}
                       disabled={!range && selected.slice(0, 7) >= today.slice(0, 7)}
                       onClick={() => goTo(shiftMonth(range ? range.from : selected, 1))}
                     >
@@ -675,7 +686,7 @@ export default function WalletPage() {
                     <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
                       <PopoverTrigger asChild>
                         <Button variant="outline" size="sm" className="h-8">
-                          Custom range <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                          {t("wallet.page.customRange")} <ChevronDown className="ml-1 h-3.5 w-3.5" />
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent align="start" className="w-72">
@@ -689,24 +700,24 @@ export default function WalletPage() {
                             }
                           }}
                         >
-                          <label className="text-xs font-medium" htmlFor="range-from">From</label>
+                          <label className="text-xs font-medium" htmlFor="range-from">{t("wallet.page.from")}</label>
                           <input id="range-from" type="date" className="h-9 rounded-md border px-2" value={rangeDraft.from}
                             onChange={(e) => setRangeDraft((r) => ({ ...r, from: e.target.value }))} />
-                          <label className="text-xs font-medium" htmlFor="range-to">To</label>
+                          <label className="text-xs font-medium" htmlFor="range-to">{t("wallet.page.to")}</label>
                           <input id="range-to" type="date" className="h-9 rounded-md border px-2" value={rangeDraft.to}
                             onChange={(e) => setRangeDraft((r) => ({ ...r, to: e.target.value }))} />
-                          <Button type="submit" size="sm" className="mt-1">Show range</Button>
+                          <Button type="submit" size="sm" className="mt-1">{t("wallet.page.showRange")}</Button>
                         </form>
                       </PopoverContent>
                     </Popover>
                     {range && (
                       <Button variant="ghost" size="sm" className="h-8" onClick={() => setRange(null)}>
-                        <X className="mr-1 h-3.5 w-3.5" /> Back to month
+                        <X className="mr-1 h-3.5 w-3.5" /> {t("wallet.page.backToMonth")}
                       </Button>
                     )}
                     <div className="ml-auto flex gap-2">
                       <Button variant="outline" size="sm" className="h-8" onClick={() => setImportOpen(true)}>
-                        <Upload className="mr-1.5 h-3.5 w-3.5" /> Import CSV
+                        <Upload className="mr-1.5 h-3.5 w-3.5" /> {t("wallet.page.importCsv")}
                       </Button>
                       <Button
                         variant="outline"
@@ -718,32 +729,32 @@ export default function WalletPage() {
                           setTransferOpen(true);
                         }}
                       >
-                        <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" /> Transfer
+                        <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" /> {t("wallet.page.transfer")}
                       </Button>
                     </div>
                   </div>
                   <div className="grid grid-cols-3 border-b">
-                    <Stat label="Income" value={formatCurrency(income, wallet.currency)} className="text-green-700" />
+                    <Stat label={t("common.income")} value={formatCurrency(income, wallet.currency)} className="text-green-700" />
                     <Stat
                       label={
                         <>
-                          Expenses
+                          {t("common.expenses")}
                           <span className="hidden sm:inline">
                             {" · "}
-                            {expenseCount} {expenseCount === 1 ? "entry" : "entries"}
+                            {t("common.entries", { count: expenseCount })}
                           </span>
                         </>
                       }
                       value={formatCurrency(expenses, wallet.currency)}
                       className="text-red-700"
                     />
-                    <Stat label={range ? "Net in range" : <>Net<span className="hidden sm:inline"> this month</span></>} value={formatCurrency(income + expenses, wallet.currency)} />
+                    <Stat label={range ? t("wallet.page.netInRange") : <Trans i18nKey="wallet.page.netThisMonth" components={{ s: <span className="hidden sm:inline" /> }} />} value={formatCurrency(income + expenses, wallet.currency)} />
                   </div>
                 </>
               )}
 
               {searchActive && searchResults.length === 0 && !searchLoading ? (
-                <p className="px-5 py-10 text-center text-muted-foreground">No transactions match your search.</p>
+                <p className="px-5 py-10 text-center text-muted-foreground">{t("wallet.page.noSearchMatch")}</p>
               ) : (
                 <DayGroupedList
                   transactions={searchActive ? searchResults : periodTxs}
@@ -765,7 +776,7 @@ export default function WalletPage() {
               )}
               {searchActive && (
                 <div ref={sentinelRef} className="py-4 text-center text-xs text-muted-foreground">
-                  {searchLoading ? "Loading more…" : !searchCursor && searchResults.length > 0 ? "No more transactions" : ""}
+                  {searchLoading ? t("wallet.page.loadingMore") : !searchCursor && searchResults.length > 0 ? t("wallet.page.noMore") : ""}
                 </div>
               )}
             </section>
@@ -783,13 +794,13 @@ export default function WalletPage() {
 
               <section className="flex flex-col gap-2.5 rounded-2xl border bg-white p-4">
                 <div className="flex items-baseline justify-between">
-                  <h2 className="font-semibold">Waiting for money back</h2>
+                  <h2 className="font-semibold">{t("wallet.refunds.title")}</h2>
                   {refundTotal > 0 && (
                     <span className="font-mono text-xs text-orange-800">{formatCurrency(refundTotal, wallet.currency)}</span>
                   )}
                 </div>
                 {openRefunds.length === 0 && (
-                  <p className="text-xs text-muted-foreground">Nothing open. Type ! in an entry to flag it.</p>
+                  <p className="text-xs text-muted-foreground">{t("wallet.refunds.empty")}</p>
                 )}
                 {openRefunds.map((tx) => (
                   <div key={tx.id} className="flex flex-col gap-2 border-t pt-2.5">
@@ -797,8 +808,10 @@ export default function WalletPage() {
                       <div className="min-w-0">
                         <div className="font-medium">{tx.note}</div>
                         <div className="text-[11px] text-muted-foreground">
-                          {tx.category?.name ?? "Uncategorized"} · {dayLabel(dayOf(tx))} · {daysBetween(dayOf(tx), today)} days open
-                          {Number(tx.refund_received) > 0 && ` · got ${formatCurrency(Number(tx.refund_received), wallet.currency)}`}
+                          {tx.category?.name ?? t("common.uncategorized")} · {dayLabel(dayOf(tx), locale)} ·{" "}
+                          {t("wallet.refunds.daysOpen", { count: daysBetween(dayOf(tx), today) })}
+                          {Number(tx.refund_received) > 0 &&
+                            ` · ${t("wallet.refunds.got", { amount: formatCurrency(Number(tx.refund_received), wallet.currency) })}`}
                         </div>
                       </div>
                       <span className="whitespace-nowrap font-mono text-[13px] font-semibold">
@@ -807,7 +820,7 @@ export default function WalletPage() {
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       <Button size="sm" variant="outline" className="h-8 border-foreground" onClick={() => settleRefund(tx, "all")}>
-                        Got it all back
+                        {t("wallet.refunds.gotAll")}
                       </Button>
                       <Button
                         size="sm"
@@ -819,29 +832,29 @@ export default function WalletPage() {
                           entryRef.current?.focus();
                         }}
                       >
-                        Part of it
+                        {t("wallet.refunds.part")}
                       </Button>
                       <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={() => settleRefund(tx, "none")}>
-                        Not coming
+                        {t("wallet.refunds.notComing")}
                       </Button>
                     </div>
                   </div>
                 ))}
                 {openRefunds.length > 0 && (
                   <p className="text-[11px] text-muted-foreground">
-                    “Got it all back” logs the money as income on {dayLabel(selected)}, in the same category.
+                    {t("wallet.refunds.gotAllHint", { day: dayLabel(selected, locale) })}
                   </p>
                 )}
               </section>
 
               <section className="flex flex-col gap-1 rounded-2xl border bg-white p-4">
                 <div className="flex items-baseline justify-between">
-                  <h2 className="font-semibold">Needs an update</h2>
+                  <h2 className="font-semibold">{t("wallet.needsUpdate.title")}</h2>
                   {uncategorized.length > 0 && (
-                    <span className="text-xs text-muted-foreground">{uncategorized.length} without a category</span>
+                    <span className="text-xs text-muted-foreground">{t("wallet.needsUpdate.withoutCategory", { count: uncategorized.length })}</span>
                   )}
                 </div>
-                {uncategorized.length === 0 && <p className="text-xs text-muted-foreground">All entries have a category.</p>}
+                {uncategorized.length === 0 && <p className="text-xs text-muted-foreground">{t("wallet.needsUpdate.allDone")}</p>}
                 {uncategorized.slice(0, 6).map((tx) => (
                   <button
                     key={tx.id}
@@ -853,7 +866,7 @@ export default function WalletPage() {
                     }}
                     className="-mx-2 flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-muted/60"
                   >
-                    <span className="min-w-0 flex-1 truncate">{tx.note} · {dayLabel(dayOf(tx))}</span>
+                    <span className="min-w-0 flex-1 truncate">{tx.note} · {dayLabel(dayOf(tx), locale)}</span>
                     <span className="font-mono text-xs tabular-nums">{formatCurrency(tx.amount, wallet.currency)}</span>
                   </button>
                 ))}
@@ -877,7 +890,7 @@ export default function WalletPage() {
         {/* Phones: the thumb-friendly Quick add screen. */}
         <button
           type="button"
-          aria-label="Quick add"
+          aria-label={t("wallet.page.quickAdd")}
           onClick={() => setQuickAddOpen(true)}
           className="fixed bottom-[max(20px,env(safe-area-inset-bottom))] right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#2F7D5B] text-white shadow-lg sm:hidden"
         >
@@ -931,7 +944,7 @@ export default function WalletPage() {
         onOpenChange={setImportOpen}
         onClose={() => setImportOpen(false)}
         onImported={async () => {
-          toast.success("Import complete");
+          toast.success(t("wallet.page.importComplete"));
           await refreshAll();
           fetchCategories();
           fetchTags();

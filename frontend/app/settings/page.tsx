@@ -23,9 +23,14 @@ import { ColorPicker } from "@/components/ColorPicker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RecurringSettingsSection } from "@/components/RecurringSettingsSection";
 import { ImportRulesSection } from "@/components/ImportRulesSection";
+import { useTranslation } from "react-i18next";
+import { useLocale } from "@/i18n/useLocale";
+import { locales, localeNames } from "@/i18n/config";
 
 export default function SettingsPage() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { locale, setLocale } = useLocale();
   const [categories, setCategories] = useState<Category[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -102,31 +107,31 @@ export default function SettingsPage() {
         is_visible: !category.is_visible,
       });
       await fetchCategories();
-      toast.success("Saved");
+      toast.success(t("settings.saved"));
     } catch (error) {
       console.error("Failed to toggle visibility:", error);
-      toast.error("Something went wrong");
+      toast.error(t("common.somethingWentWrong"));
     }
   }
 
   async function handleDeleteCategory(category: Category) {
-    if (!confirm(`Are you sure you want to delete "${category.name}"? This will archive the category.`)) {
+    if (!confirm(t("settings.categories.confirmDelete", { name: category.name }))) {
       return;
     }
 
     try {
       await axiosInstance.delete(`wallets/categories/${category.id}/`);
       await fetchCategories();
-      toast.success("Deleted");
+      toast.success(t("settings.deleted"));
     } catch (error) {
       console.error("Failed to delete category:", error);
-      toast.error("Something went wrong");
+      toast.error(t("common.somethingWentWrong"));
     }
   }
 
   async function handleSaveCategory() {
     if (!categoryName.trim()) {
-      setCategoryError("Category name is required");
+      setCategoryError(t("settings.categories.nameRequired"));
       return;
     }
 
@@ -151,11 +156,11 @@ export default function SettingsPage() {
       }
       setCategoryDialogOpen(false);
       await fetchCategories();
-      toast.success("Saved");
+      toast.success(t("settings.saved"));
     } catch (error) {
       console.error("Failed to save category:", error);
-      setCategoryError("Failed to save category. Please try again.");
-      toast.error("Something went wrong");
+      setCategoryError(t("settings.categories.saveFailed"));
+      toast.error(t("common.somethingWentWrong"));
     } finally {
       setIsSavingCategory(false);
     }
@@ -186,31 +191,31 @@ export default function SettingsPage() {
         is_visible: !tag.is_visible,
       });
       await fetchTags();
-      toast.success("Saved");
+      toast.success(t("settings.saved"));
     } catch (error) {
       console.error("Failed to toggle visibility:", error);
-      toast.error("Something went wrong");
+      toast.error(t("common.somethingWentWrong"));
     }
   }
 
   async function handleDeleteTag(tag: Tag) {
-    if (!confirm(`Are you sure you want to delete "${tag.name}"?`)) {
+    if (!confirm(t("settings.tags.confirmDelete", { name: tag.name }))) {
       return;
     }
 
     try {
       await axiosInstance.delete(`wallets/tags/${tag.id}/`);
       await fetchTags();
-      toast.success("Deleted");
+      toast.success(t("settings.deleted"));
     } catch (error) {
       console.error("Failed to delete tag:", error);
-      toast.error("Something went wrong");
+      toast.error(t("common.somethingWentWrong"));
     }
   }
 
   async function handleSaveTag() {
     if (!tagName.trim()) {
-      setTagError("Tag name is required");
+      setTagError(t("settings.tags.nameRequired"));
       return;
     }
 
@@ -235,11 +240,11 @@ export default function SettingsPage() {
       }
       setTagDialogOpen(false);
       await fetchTags();
-      toast.success("Saved");
+      toast.success(t("settings.saved"));
     } catch (error) {
       console.error("Failed to save tag:", error);
-      setTagError("Failed to save tag. Please try again.");
-      toast.error("Something went wrong");
+      setTagError(t("settings.tags.saveFailed"));
+      toast.error(t("common.somethingWentWrong"));
     } finally {
       setIsSavingTag(false);
     }
@@ -257,29 +262,30 @@ export default function SettingsPage() {
               variant="outline"
               onClick={() => (window.history.length > 1 ? router.back() : router.push("/dashboard"))}
             >
-              <ArrowLeft className="mr-1.5 h-4 w-4" /> Back
+              <ArrowLeft className="mr-1.5 h-4 w-4" /> {t("common.back")}
             </Button>
-            <h1 className="text-base font-bold">Settings</h1>
+            <h1 className="text-base font-bold">{t("settings.title")}</h1>
           </>
         }
       >
         <Tabs defaultValue="categories" orientation="vertical" className="flex items-start gap-5">
           <TabsList className="flex h-auto w-52 shrink-0 flex-col items-stretch gap-1 bg-transparent p-0">
-            <TabsTrigger value="categories" className={tabClass}>Categories</TabsTrigger>
-            <TabsTrigger value="tags" className={tabClass}>Tags</TabsTrigger>
-            <TabsTrigger value="recurring" className={tabClass}>Recurring</TabsTrigger>
-            <TabsTrigger value="rules" className={tabClass}>Rules</TabsTrigger>
+            <TabsTrigger value="categories" className={tabClass}>{t("settings.tabs.categories")}</TabsTrigger>
+            <TabsTrigger value="tags" className={tabClass}>{t("settings.tabs.tags")}</TabsTrigger>
+            <TabsTrigger value="recurring" className={tabClass}>{t("settings.tabs.recurring")}</TabsTrigger>
+            <TabsTrigger value="rules" className={tabClass}>{t("settings.tabs.rules")}</TabsTrigger>
+            <TabsTrigger value="language" className={tabClass}>{t("common.language")}</TabsTrigger>
           </TabsList>
 
           <div className="min-w-0 flex-1">
             <TabsContent value="categories" className="mt-0">
               <Panel className="overflow-hidden">
                 <PanelHeader
-                  title="Categories"
-                  note="Hidden ones stay on old entries but leave the pickers."
+                  title={t("common.categories")}
+                  note={t("settings.categories.note")}
                   actions={
                     <Button size="sm" onClick={handleAddCategory}>
-                      <Plus className="mr-1.5 h-4 w-4" /> Add category
+                      <Plus className="mr-1.5 h-4 w-4" /> {t("settings.categories.add")}
                     </Button>
                   }
                 />
@@ -287,7 +293,8 @@ export default function SettingsPage() {
                   loading={isLoading}
                   items={categories}
                   fallbackIcon="circle"
-                  emptyText="No categories yet. Add one to sort your entries."
+                  hiddenText={t("settings.categories.hidden")}
+                  emptyText={t("settings.categories.empty")}
                   onToggle={handleToggleCategoryVisibility}
                   onEdit={handleEditCategory}
                   onDelete={handleDeleteCategory}
@@ -298,11 +305,11 @@ export default function SettingsPage() {
             <TabsContent value="tags" className="mt-0">
               <Panel className="overflow-hidden">
                 <PanelHeader
-                  title="Tags"
-                  note="An entry can have many tags."
+                  title={t("common.tags")}
+                  note={t("settings.tags.note")}
                   actions={
                     <Button size="sm" onClick={handleAddTag}>
-                      <Plus className="mr-1.5 h-4 w-4" /> Add tag
+                      <Plus className="mr-1.5 h-4 w-4" /> {t("settings.tags.add")}
                     </Button>
                   }
                 />
@@ -310,7 +317,8 @@ export default function SettingsPage() {
                   loading={isLoading}
                   items={tags}
                   fallbackIcon="tag"
-                  emptyText="No tags yet. Type #name in an entry to make one."
+                  hiddenText={t("settings.tags.hidden")}
+                  emptyText={t("settings.tags.empty")}
                   onToggle={handleToggleTagVisibility}
                   onEdit={handleEditTag}
                   onDelete={handleDeleteTag}
@@ -320,9 +328,9 @@ export default function SettingsPage() {
 
             <TabsContent value="recurring" className="mt-0">
               <Panel className="overflow-hidden">
-                <PanelHeader title="Recurring transactions" />
+                <PanelHeader title={t("settings.recurring.title")} />
                 <p className="px-5 pt-3 text-muted-foreground">
-                  Templates that add entries on a schedule.
+                  {t("settings.recurring.intro")}
                 </p>
                 <div className="px-5 pb-4">
                   <RecurringSettingsSection />
@@ -332,13 +340,31 @@ export default function SettingsPage() {
 
             <TabsContent value="rules" className="mt-0">
               <Panel className="overflow-hidden">
-                <PanelHeader title="Category rules" />
+                <PanelHeader title={t("settings.rules.title")} />
                 <p className="px-5 pt-3 text-muted-foreground">
-                  What the app learned from you. An entry or an imported row whose text contains a keyword gets that
-                  category.
+                  {t("settings.rules.intro")}
                 </p>
                 <div className="px-5 py-4">
                   <ImportRulesSection categories={categories} />
+                </div>
+              </Panel>
+            </TabsContent>
+
+            <TabsContent value="language" className="mt-0">
+              <Panel className="overflow-hidden">
+                <PanelHeader title={t("common.language")} note={t("settings.language.note")} />
+                <div className="flex gap-2 px-5 py-4">
+                  {locales.map((l) => (
+                    <Button
+                      key={l}
+                      variant={l === locale ? "default" : "outline"}
+                      onClick={() => setLocale(l)}
+                      aria-pressed={l === locale}
+                      lang={l}
+                    >
+                      {localeNames[l]}
+                    </Button>
+                  ))}
                 </div>
               </Panel>
             </TabsContent>
@@ -351,20 +377,20 @@ export default function SettingsPage() {
         <DialogContent className="sm:max-w-[450px]">
           <DialogHeader>
             <DialogTitle>
-              {editingCategory ? "Edit Category" : "Add Category"}
+              {editingCategory ? t("settings.categories.editTitle") : t("settings.categories.addTitle")}
             </DialogTitle>
             <DialogDescription>
               {editingCategory
-                ? "Update the category details."
-                : "Create a new category for your transactions."}
+                ? t("settings.categories.editDescription")
+                : t("settings.categories.addDescription")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="category-name">Name</Label>
+              <Label htmlFor="category-name">{t("settings.name")}</Label>
               <Input
                 id="category-name"
-                placeholder="e.g., Groceries, Entertainment"
+                placeholder={t("settings.categories.namePlaceholder")}
                 value={categoryName}
                 onChange={(e) => setCategoryName(e.target.value)}
                 onKeyDown={(e) => {
@@ -377,7 +403,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Icon</Label>
+              <Label>{t("settings.icon")}</Label>
               <IconPicker
                 value={categoryIcon}
                 onChange={setCategoryIcon}
@@ -386,7 +412,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Color</Label>
+              <Label>{t("settings.color")}</Label>
               <ColorPicker
                 value={categoryColor}
                 onChange={setCategoryColor}
@@ -406,10 +432,10 @@ export default function SettingsPage() {
               onClick={() => setCategoryDialogOpen(false)}
               disabled={isSavingCategory}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button onClick={handleSaveCategory} disabled={isSavingCategory}>
-              {isSavingCategory ? "Saving..." : editingCategory ? "Update" : "Create"}
+              {isSavingCategory ? t("common.saving") : editingCategory ? t("settings.update") : t("common.create")}
             </Button>
           </div>
         </DialogContent>
@@ -420,20 +446,20 @@ export default function SettingsPage() {
         <DialogContent className="sm:max-w-[450px]">
           <DialogHeader>
             <DialogTitle>
-              {editingTag ? "Edit Tag" : "Add Tag"}
+              {editingTag ? t("settings.tags.editTitle") : t("settings.tags.addTitle")}
             </DialogTitle>
             <DialogDescription>
               {editingTag
-                ? "Update the tag details."
-                : "Create a new tag for your transactions."}
+                ? t("settings.tags.editDescription")
+                : t("settings.tags.addDescription")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="tag-name">Name</Label>
+              <Label htmlFor="tag-name">{t("settings.name")}</Label>
               <Input
                 id="tag-name"
-                placeholder="e.g., vacation, recurring"
+                placeholder={t("settings.tags.namePlaceholder")}
                 value={tagName}
                 onChange={(e) => setTagName(e.target.value)}
                 onKeyDown={(e) => {
@@ -446,7 +472,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Icon</Label>
+              <Label>{t("settings.icon")}</Label>
               <IconPicker
                 value={tagIcon}
                 onChange={setTagIcon}
@@ -455,7 +481,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Color</Label>
+              <Label>{t("settings.color")}</Label>
               <ColorPicker
                 value={tagColor}
                 onChange={setTagColor}
@@ -475,10 +501,10 @@ export default function SettingsPage() {
               onClick={() => setTagDialogOpen(false)}
               disabled={isSavingTag}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button onClick={handleSaveTag} disabled={isSavingTag}>
-              {isSavingTag ? "Saving..." : editingTag ? "Update" : "Create"}
+              {isSavingTag ? t("common.saving") : editingTag ? t("settings.update") : t("common.create")}
             </Button>
           </div>
         </DialogContent>
@@ -495,6 +521,7 @@ function LabelList<T extends LabelItem>({
   items,
   fallbackIcon,
   emptyText,
+  hiddenText,
   onToggle,
   onEdit,
   onDelete,
@@ -503,11 +530,13 @@ function LabelList<T extends LabelItem>({
   items: T[];
   fallbackIcon: string;
   emptyText: string;
+  hiddenText: string;
   onToggle: (item: T) => void;
   onEdit: (item: T) => void;
   onDelete: (item: T) => void;
 }) {
-  if (loading) return <p className="px-5 py-10 text-center text-muted-foreground">Loading…</p>;
+  const { t } = useTranslation();
+  if (loading) return <p className="px-5 py-10 text-center text-muted-foreground">{t("common.loading")}</p>;
   if (items.length === 0) return <p className="px-5 py-10 text-center text-muted-foreground">{emptyText}</p>;
   return (
     <ul>
@@ -524,18 +553,18 @@ function LabelList<T extends LabelItem>({
             <span className={`min-w-0 flex-1 truncate font-medium ${item.is_visible ? "" : "text-muted-foreground"}`}>
               {item.name}
             </span>
-            {!item.is_visible && <span className="text-xs text-muted-foreground">Hidden</span>}
+            {!item.is_visible && <span className="text-xs text-muted-foreground">{hiddenText}</span>}
             <Button
               variant="ghost"
               size="icon"
               className="h-8 w-8"
               onClick={() => onToggle(item)}
-              aria-label={item.is_visible ? `Hide ${item.name}` : `Show ${item.name}`}
-              title={item.is_visible ? "Hide from pickers" : "Show in pickers"}
+              aria-label={item.is_visible ? t("settings.hideItem", { name: item.name }) : t("settings.showItem", { name: item.name })}
+              title={item.is_visible ? t("settings.hideFromPickers") : t("settings.showInPickers")}
             >
               {item.is_visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-muted-foreground" />}
             </Button>
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(item)} aria-label={`Edit ${item.name}`}>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(item)} aria-label={t("settings.editItem", { name: item.name })}>
               <Pencil className="h-4 w-4" />
             </Button>
             <Button
@@ -543,7 +572,7 @@ function LabelList<T extends LabelItem>({
               size="icon"
               className="h-8 w-8 text-muted-foreground hover:text-red-600"
               onClick={() => onDelete(item)}
-              aria-label={`Delete ${item.name}`}
+              aria-label={t("settings.deleteItem", { name: item.name })}
             >
               <Trash2 className="h-4 w-4" />
             </Button>
