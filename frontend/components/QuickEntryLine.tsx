@@ -2,6 +2,7 @@
 
 import { forwardRef, KeyboardEvent, useMemo, useState } from "react";
 import { Undo2 } from "lucide-react";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Category, Currency, ImportRule, Tag } from "@/models/wallets";
 import { applySuggestion, ParsedEntry, parseEntry, suggestionsFor } from "@/lib/quickEntry";
@@ -38,6 +39,7 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
   },
   ref
 ) {
+  const { t } = useTranslation();
   const [highlight, setHighlight] = useState(0);
   const [closed, setClosed] = useState(false);
 
@@ -89,17 +91,17 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
   }
 
   let help = "";
-  if (linkLabel) help = `Type the amount you got back for ${linkLabel}, for example +120.`;
-  else if (!draft.trim()) help = "Start with the amount. Then a category, a note, and #tags.";
-  else if (parsed.amount === null) help = "Amount first, for example 23,50.";
-  else if (picking) help = `Tab picks ${suggestions[hi].label}. Keep typing for a note without a category.`;
-  else if (!parsed.categoryId) help = "No category yet: type its first letters, or save as Uncategorized.";
-  else if (parsed.categoryFrom === "rule") help = "Category from your learned rule. Type a category to change it.";
+  if (linkLabel) help = t("wallet.entry.help.link", { note: linkLabel });
+  else if (!draft.trim()) help = t("wallet.entry.help.empty");
+  else if (parsed.amount === null) help = t("wallet.entry.help.amountFirst");
+  else if (picking) help = t("wallet.entry.help.picking", { label: suggestions[hi].label });
+  else if (!parsed.categoryId) help = t("wallet.entry.help.noCategory");
+  else if (parsed.categoryFrom === "rule") help = t("wallet.entry.help.fromRule");
 
   return (
     <div className="flex flex-col gap-3">
       <label htmlFor="quick-entry" className="sr-only">
-        Amount, category, note, #tags
+        {t("wallet.entry.label")}
       </label>
       <div className="relative">
         <div className="flex h-14 items-center gap-2 rounded-xl border-2 border-foreground bg-white pl-4 pr-2 focus-within:ring-4 focus-within:ring-emerald-100">
@@ -112,7 +114,7 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
             value={draft}
             onChange={(e) => change(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="23,50 gro… weekly shop #kids"
+            placeholder={t("wallet.entry.placeholder")}
             role="combobox"
             aria-expanded={suggestions.length > 0}
             aria-controls="quick-suggestions"
@@ -121,7 +123,7 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
           />
           {linkLabel ? (
             <Button type="button" variant="outline" size="sm" onClick={onCancelLink}>
-              <Undo2 className="mr-1 h-4 w-4" /> Cancel money back
+              <Undo2 className="mr-1 h-4 w-4" /> {t("wallet.entry.cancelBack")}
             </Button>
           ) : (
             <Button
@@ -132,12 +134,12 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
               onClick={() => onExpectBackChange(!expectBack)}
               className={cn("whitespace-nowrap", back && "border-orange-700 bg-orange-100 text-orange-800 hover:bg-orange-100")}
             >
-              <Undo2 className="mr-1 h-4 w-4" /> Expect money back
+              <Undo2 className="mr-1 h-4 w-4" /> {t("wallet.entry.expectBack")}
             </Button>
           )}
           {onDetails && (
             <Button type="button" variant="outline" size="sm" onClick={onDetails} className="hidden sm:inline-flex">
-              Details…
+              {t("wallet.entry.details")}
             </Button>
           )}
           <Button
@@ -146,7 +148,7 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
             onClick={() => onSave(parsed)}
             className="bg-emerald-700 hover:bg-emerald-800"
           >
-            Save ↵
+            {t("wallet.entry.save")}
           </Button>
         </div>
 
@@ -157,7 +159,7 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
             className="absolute left-0 top-[62px] z-20 w-80 rounded-xl border bg-white p-1.5 shadow-lg"
           >
             <div className="px-2 pb-1.5 pt-1 text-[11px] text-muted-foreground">
-              {parsed.typing === "tag" ? "Tags" : "Categories"} · Tab to pick
+              {t("wallet.entry.tabToPick", { kind: parsed.typing === "tag" ? t("common.tags") : t("common.categories") })}
             </div>
             {suggestions.map((s, i) => (
               <button
@@ -176,7 +178,7 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
                 <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
                 <span>{s.label}</span>
                 <span className="ml-auto text-[11px] text-muted-foreground">
-                  {s.isNew ? "new tag" : s.kind}
+                  {s.isNew ? t("wallet.entry.newTag") : s.kind === "tag" ? t("wallet.entry.kindTag") : t("wallet.entry.kindCategory")}
                 </span>
               </button>
             ))}
@@ -186,36 +188,36 @@ export const QuickEntryLine = forwardRef<HTMLInputElement, Props>(function Quick
 
       <div className="flex min-h-7 flex-wrap items-center gap-1.5">
         {parsed.amount !== null && (
-          <Chip kind="amount" className="bg-foreground text-background">
+          <Chip kind={t("wallet.entry.chip.amount")} className="bg-foreground text-background">
             {formatCurrency(linkLabel ? Math.abs(parsed.amount) : parsed.amount, currency)}
           </Chip>
         )}
         {parsed.amount !== null && (
           <Chip
-            kind={parsed.categoryFrom === "rule" ? "rule" : "category"}
+            kind={parsed.categoryFrom === "rule" ? t("wallet.entry.chip.rule") : t("wallet.entry.chip.category")}
             className={category || picking ? "bg-emerald-50 text-emerald-800" : "bg-orange-100 text-orange-800"}
           >
-            {picking ? `${suggestions[hi].label}?` : category?.name ?? "Uncategorized"}
+            {picking ? `${suggestions[hi].label}?` : category?.name ?? t("common.uncategorized")}
           </Chip>
         )}
-        {parsed.note && !picking && <Chip kind="note" className="bg-muted">{parsed.note}</Chip>}
-        {parsed.tagNames.map((t) => (
-          <Chip key={t} kind="tag" className="bg-blue-50 text-blue-700">#{t}</Chip>
+        {parsed.note && !picking && <Chip kind={t("wallet.entry.chip.note")} className="bg-muted">{parsed.note}</Chip>}
+        {parsed.tagNames.map((name) => (
+          <Chip key={name} kind={t("wallet.entry.chip.tag")} className="bg-blue-50 text-blue-700">#{name}</Chip>
         ))}
         {back && parsed.amount !== null && parsed.amount < 0 && !linkLabel && (
-          <Chip kind="back" className="bg-orange-100 text-orange-800">
-            expect {formatCurrency(Math.abs(parsed.amount), currency)}
+          <Chip kind={t("wallet.entry.chip.back")} className="bg-orange-100 text-orange-800">
+            {t("wallet.entry.expect", { amount: formatCurrency(Math.abs(parsed.amount), currency) })}
           </Chip>
         )}
         <span className="text-xs text-muted-foreground">{help}</span>
       </div>
 
       <div className="flex flex-wrap gap-4 border-t pt-2 text-xs text-muted-foreground">
-        <span><Kbd>Tab</Kbd> accept suggestion</span>
-        <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> move in the list</span>
-        <span><Kbd>↵</Kbd> save, keep the date</span>
-        <span><Kbd>+</Kbd>4200 = income</span>
-        <span><Kbd>!</Kbd> = expect money back</span>
+        <span><Trans i18nKey="wallet.entry.keys.accept" components={{ k: <Kbd /> }} /></span>
+        <span><Trans i18nKey="wallet.entry.keys.move" components={{ k: <Kbd /> }} /></span>
+        <span><Trans i18nKey="wallet.entry.keys.save" components={{ k: <Kbd /> }} /></span>
+        <span><Trans i18nKey="wallet.entry.keys.income" components={{ k: <Kbd /> }} /></span>
+        <span><Trans i18nKey="wallet.entry.keys.back" components={{ k: <Kbd /> }} /></span>
       </div>
     </div>
   );
@@ -230,7 +232,7 @@ function Chip({ kind, className, children }: { kind: string; className?: string;
   );
 }
 
-function Kbd({ children }: { children: React.ReactNode }) {
+function Kbd({ children }: { children?: React.ReactNode }) {
   return (
     <kbd className="inline-block rounded border border-b-2 bg-white px-1.5 font-mono text-[11px] text-foreground/80">
       {children}

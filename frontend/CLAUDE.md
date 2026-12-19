@@ -36,6 +36,19 @@ npm run build
 npm run lint
 ```
 
+## Translations (i18n)
+
+The UI is in English and Polish: i18next + react-i18next, set up like `../fa`.
+
+- Messages: `i18n/messages/{en,pl}/<area>.json` (`common`, `general`, `wallet`, `transaction`, `import`, `settings`), registered in `i18n/resources.ts`. A key is `<area>.<key>`, e.g. `t("wallet.refunds.title")`. Keys are typed from the English files (`i18n/i18next.d.ts`), so add the en key first, then pl.
+- Shared words (Cancel, Save, Uncategorized, Income…) live in `common.json`: reuse them.
+- Plurals: en has `_one`/`_other`, pl also `_few`/`_many` (1 dzień, 2 dni, 5 dni). Call `t(key, { count })`.
+- Never glue translated fragments into a sentence; use `{{placeholders}}`, or `<Trans>` when the text contains JSX.
+- Language: `const { locale, setLocale } = useLocale()` (`i18n/useLocale.ts`). The choice is a `locale` cookie; the root layout reads it on the server (`i18n/server.ts`, else `Accept-Language`) so the first render is already in the right language. The picker is in Settings.
+- Dates: the label helpers in `lib/dates.ts` (`dayLabel`, `weekdayShort`, `monthYearLabel`, `shortMonthYearLabel`) take the locale. Amounts keep `formatCurrency` as is.
+- User data (category, tag, wallet names, notes) and error text from the API are shown as they are.
+- `npm run i18n:check` fails if pl and en have different keys.
+
 ## API Client
 
 All HTTP calls use the configured axios instance:

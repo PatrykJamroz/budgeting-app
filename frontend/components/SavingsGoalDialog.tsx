@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SavingsGoal, useCreateGoal, useUpdateGoal } from "@/api/savingsGoals";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 
 interface SavingsGoalDialogProps {
   walletId: string;
@@ -29,6 +30,7 @@ export function SavingsGoalDialog({
   onOpenChange,
   walletCurrency,
 }: SavingsGoalDialogProps) {
+  const { t } = useTranslation();
   const [name, setName] = useState(goalToEdit?.name || "");
   const [targetAmount, setTargetAmount] = useState(goalToEdit?.target_amount || "");
   const [targetDate, setTargetDate] = useState(goalToEdit?.target_date || "");
@@ -51,21 +53,21 @@ export function SavingsGoalDialog({
             target_date: targetDate,
           },
         });
-        toast.success("Goal updated");
+        toast.success(t("wallet.goalDialog.updated"));
       } else {
         await createGoal.mutateAsync({
           name,
           target_amount: targetAmount,
           target_date: targetDate,
         });
-        toast.success("Goal created");
+        toast.success(t("wallet.goalDialog.created"));
       }
       onOpenChange(false);
       setName("");
       setTargetAmount("");
       setTargetDate("");
     } catch {
-      toast.error("Failed to save goal");
+      toast.error(t("wallet.goalDialog.saveFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -76,22 +78,22 @@ export function SavingsGoalDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {goalToEdit ? "Edit Goal" : "Create Savings Goal"}
+            {goalToEdit ? t("wallet.goalDialog.editTitle") : t("wallet.goalDialog.createTitle")}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <Label htmlFor="goal-name">Goal Name</Label>
+            <Label htmlFor="goal-name">{t("wallet.goalDialog.name")}</Label>
             <Input
               id="goal-name"
-              placeholder="e.g., Wedding gift, Car insurance"
+              placeholder={t("wallet.goalDialog.namePlaceholder")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
             />
           </div>
           <div>
-            <Label htmlFor="target-amount">Target Amount</Label>
+            <Label htmlFor="target-amount">{t("wallet.goalDialog.targetAmount")}</Label>
             <div className="flex items-center gap-2">
               <Input
                 id="target-amount"
@@ -109,7 +111,7 @@ export function SavingsGoalDialog({
             </div>
           </div>
           <div>
-            <Label htmlFor="target-date">Target Date</Label>
+            <Label htmlFor="target-date">{t("wallet.goalDialog.targetDate")}</Label>
             <Input
               id="target-date"
               type="date"
@@ -124,13 +126,13 @@ export function SavingsGoalDialog({
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button
               type="submit"
               disabled={isLoading || !name || !targetAmount || !targetDate}
             >
-              {isLoading ? "Saving..." : "Save Goal"}
+              {isLoading ? t("common.saving") : t("wallet.goalDialog.save")}
             </Button>
           </DialogFooter>
         </form>

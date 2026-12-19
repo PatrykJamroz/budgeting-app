@@ -1,0 +1,128 @@
+{
+  "saveChanges": "Save changes",
+  "tryAgain": "Try again",
+  "userMenu": {
+    "manageAccount": "Manage your account"
+  },
+  "login": {
+    "title": "Sign in",
+    "subtitle": "Your budget, on your home server.",
+    "username": "Username",
+    "password": "Password",
+    "invalid": "Invalid username or password",
+    "submit": "Sign in",
+    "submitting": "Signing in…"
+  },
+  "dashboard": {
+    "title": "All wallets",
+    "newWallet": "New wallet",
+    "loadErrorTitle": "Could not load your data",
+    "errors": {
+      "unreachable": "Cannot reach the server. Check that the home PC is on and on the network.",
+      "backendDown": "The backend is not running or failed (HTTP {{status}}). Check the budgeting-backend service on the home PC.",
+      "serverError": "The server answered with an error (HTTP {{status}}).",
+      "generic": "Something went wrong while loading your data."
+    },
+    "totalBalance": "Total balance",
+    "currencyForTotals": "Currency for totals",
+    "across_one": "Across {{count}} wallet, converted to {{currency}}",
+    "across_other": "Across {{count}} wallets, converted to {{currency}}",
+    "summaryFailed": "The summary could not be loaded. Your wallets are below.",
+    "walletsNote": "Open one to log and review",
+    "noWallets": "No wallets yet",
+    "noWalletsHint": "A wallet holds the money you track: an account, cash, a card.",
+    "createWallet": "Create wallet",
+    "lastEntry": "Last entry {{day}}",
+    "noEntries": "No entries yet",
+    "deleteWallet": "Delete {{name}}",
+    "monthNote": "All wallets, in {{currency}}",
+    "netThisMonth": "Net this month"
+  },
+  "categoryBreakdown": {
+    "title": "Spending by category",
+    "description": "This month",
+    "empty": "No expenses to break down yet."
+  },
+  "trend": {
+    "title": "Monthly trend",
+    "note": "Last 6 months",
+    "empty": "Add more transactions to see your trend.",
+    "net": "Net"
+  },
+  "ai": {
+    "button": "Ask AI",
+    "title": "Money assistant",
+    "scopeWallet": "Looks at the wallet \"{{name}}\". Answers can be wrong: check the numbers that matter.",
+    "scopeAll": "Looks at all your wallets. Answers can be wrong: check the numbers that matter.",
+    "intro": "Ask about your spending, or start with one of these:",
+    "starters": {
+      "whereMoneyGoes": "Where does my money go?",
+      "saveMore": "How can I save more each month?",
+      "compareMonths": "Compare this month to last month",
+      "spendingGrew": "Which spending grew the most lately?"
+    },
+    "thinking": "Looking at your numbers…",
+    "placeholder": "Ask about your money…",
+    "send": "Send",
+    "newChat": "New chat",
+    "quotaUsed": "You used this month's AI quota.",
+    "unavailable": "The AI service is unavailable right now. Try again later.",
+    "genericError": "Something went wrong. Try again.",
+    "quotaWarning": "You used {{percent}}% of this month's AI quota."
+  },
+  "deleteWallet": {
+    "title": "Delete \"{{name}}\"?",
+    "body": "This will permanently delete the wallet and all its transactions. This action cannot be undone.",
+    "deleted": "Wallet deleted",
+    "failed": "Failed to delete wallet. Please try again.",
+    "failedToast": "Failed to delete wallet",
+    "confirm": "Delete wallet"
+  },
+  "walletDialog": {
+    "newTitle": "New wallet",
+    "editTitle": "Edit wallet",
+    "name": "Name",
+    "namePlaceholder": "e.g. Main Account",
+    "currency": "Currency",
+    "currencyLocked": "Currency can't be changed after a wallet is created.",
+    "currentBalance": "Current balance",
+    "balanceHint": "To balance the wallet, type the balance your bank shows. The initial value changes to match. Your transactions stay as they are.",
+    "initialValue": "Initial value",
+    "initialHintEdit": "The balance before the first transaction.",
+    "initialHintNew": "The balance the wallet starts with.",
+    "nameRequired": "Wallet name is required.",
+    "initialNotNumber": "Initial value must be a number.",
+    "updated": "Wallet updated",
+    "created": "Wallet created",
+    "updateFailed": "Failed to update wallet.",
+    "createFailed": "Failed to create wallet.",
+    "saveFailedToast": "Failed to save wallet",
+    "createWallet": "Create wallet"
+  },
+  "transfer": {
+    "newTitle": "New transfer",
+    "editTitle": "Edit transfer",
+    "from": "From",
+    "to": "To wallet",
+    "selectWallet": "Select wallet",
+    "amount": "Amount ({{currency}})",
+    "received": "Received amount ({{currency}})",
+    "fetchingRate": "fetching rate…",
+    "noteOptional": "Note (optional)",
+    "notePlaceholder": "e.g. Rent buffer",
+    "deleteBoth": "Delete both sides?",
+    "confirm": "Confirm",
+    "submit": "Transfer",
+    "required": "To wallet, amount, and date are required.",
+    "positive": "Amounts must be positive.",
+    "invalidDate": "Invalid date format",
+    "rateFailed": "Could not fetch exchange rate.",
+    "updated": "Transfer updated",
+    "saved": "Transfer saved",
+    "saveFailed": "Failed to save transfer. Please try again.",
+    "saveFailedToast": "Failed to save transfer",
+    "deleted": "Transfer deleted",
+    "deleteFailed": "Failed to delete transfer.",
+    "deleteFailedToast": "Failed to delete transfer"
+  }
+}

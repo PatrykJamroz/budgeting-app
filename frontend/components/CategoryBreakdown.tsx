@@ -4,6 +4,7 @@ import { DynamicIcon } from "@/components/IconPicker";
 import { Panel, PanelHeader } from "@/components/AppShell";
 import { CategorySpending, Currency } from "@/models/wallets";
 import { formatCurrency } from "@/lib/currency";
+import { useTranslation } from "react-i18next";
 
 interface CategoryBreakdownProps {
   data: CategorySpending[];
@@ -14,15 +15,19 @@ interface CategoryBreakdownProps {
 
 export function CategoryBreakdown({
   data,
-  title = "Spending by category",
-  description = "This month",
+  title,
+  description,
   currency,
 }: CategoryBreakdownProps) {
+  const { t } = useTranslation();
   return (
     <Panel>
-      <PanelHeader title={title} note={description} />
+      <PanelHeader
+        title={title ?? t("general.categoryBreakdown.title")}
+        note={description ?? t("general.categoryBreakdown.description")}
+      />
       {data.length === 0 ? (
-        <p className="px-5 py-8 text-center text-muted-foreground">No expenses to break down yet.</p>
+        <p className="px-5 py-8 text-center text-muted-foreground">{t("general.categoryBreakdown.empty")}</p>
       ) : (
         <ul className="flex flex-col gap-3 px-5 py-4">
           {data.map((row) => {
@@ -48,7 +53,7 @@ export function CategoryBreakdown({
                     <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: row.category_color }} />
                   </div>
                   <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                    {row.transaction_count} {row.transaction_count === 1 ? "entry" : "entries"} · {pct.toFixed(0)}%
+                    {t("common.entries", { count: row.transaction_count })} · {pct.toFixed(0)}%
                   </span>
                 </div>
               </li>

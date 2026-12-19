@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { useLocale } from "@/i18n/useLocale";
 import { axiosInstance } from "@/api/axiosInstance";
 import { RecurringTransaction, RecurringExecution, RecurringFrequency } from "@/models/wallets";
 import { Button } from "@/components/ui/button";
@@ -33,30 +36,29 @@ import { Edit, Trash2, History } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { DynamicIcon } from "@/components/IconPicker";
 
-const FREQUENCY_LABELS: Record<RecurringFrequency, string> = {
-  daily: "Daily",
-  weekly: "Weekly",
-  biweekly: "Every 2 weeks",
-  monthly: "Monthly",
-  quarterly: "Quarterly",
-  yearly: "Yearly",
-};
+const FREQUENCIES: RecurringFrequency[] = ["daily", "weekly", "biweekly", "monthly", "quarterly", "yearly"];
 
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAYS = ["0", "1", "2", "3", "4", "5", "6"] as const;
 
-function frequencyLabel(r: RecurringTransaction): string {
-  const base = FREQUENCY_LABELS[r.frequency];
+function frequencyLabel(r: RecurringTransaction, t: TFunction): string {
+  const base = t(`settings.recurring.frequency.${r.frequency}`);
   if (r.frequency === "weekly" && r.day_of_week !== null) {
-    return `${base} (${DAY_NAMES[r.day_of_week]})`;
+    const day = WEEKDAYS[r.day_of_week];
+    return t("settings.recurring.withDetail", { frequency: base, detail: t(`settings.recurring.weekdayShort.${day}`) });
   }
   if (r.frequency === "monthly" && r.day_of_month !== null) {
-    const d = r.day_of_month === -1 ? "last day" : `day ${r.day_of_month}`;
-    return `${base} (${d})`;
+    const d =
+      r.day_of_month === -1
+        ? t("settings.recurring.lastDay")
+        : t("settings.recurring.dayN", { day: r.day_of_month });
+    return t("settings.recurring.withDetail", { frequency: base, detail: d });
   }
   return base;
 }
 
 export function RecurringSettingsSection() {
+  const { t } = useTranslation();
+  const { locale } = useLocale();
   const [items, setItems] = useState<RecurringTransaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -105,7 +107,7 @@ export function RecurringSettingsSection() {
   }
 
   async function handleDelete(item: RecurringTransaction) {
-    if (!confirm(`Delete recurring "${item.note}"? This will not remove already-generated transactions.`)) return;
+    if (!confirm(t("settings.recurring.confirmDelete", { note: item.note }))) return;
     try {
       await axiosInstance.delete(`wallets/${item.wallet}/recurring/${item.id}/`);
       await fetchItems();
@@ -140,7 +142,7 @@ export function RecurringSettingsSection() {
       setEditDialogOpen(false);
       await fetchItems();
     } catch (err) {
-      setEditError("Failed to save changes. Please try again.");
+      setEditError(t("settings.recurring.saveFailed"));
       console.error(err);
     } finally {
       setIsSaving(false);
@@ -164,14 +166,14 @@ export function RecurringSettingsSection() {
   }
 
   if (isLoading) {
-    return <p className="text-sm text-muted-foreground py-4">Loading recurring transactions...</p>;
+    return <p className="text-sm text-muted-foreground py-4">{t("settings.recurring.loading")}</p>;
   }
 
   if (items.length === 0) {
     return (
       <div className="text-center py-12 text-muted-foreground">
-        <p className="text-sm">No recurring transactions yet.</p>
-        <p className="text-xs mt-1">Use the &ldquo;Make this recurring&rdquo; toggle when adding a transaction.</p>
+        <p className="text-sm">{t("settings.recurring.empty")}</p>
+        <p className="text-xs mt-1">{t("settings.recurring.emptyHint")}</p>
       </div>
     );
   }
@@ -181,13 +183,13 @@ export function RecurringSettingsSection() {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Note</TableHead>
-            <TableHead>Amount</TableHead>
-            <TableHead>Frequency</TableHead>
-            <TableHead>Next</TableHead>
-            <TableHead>Runs</TableHead>
-            <TableHead>Active</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead>{t("common.note")}</TableHead>
+            <TableHead>{t("common.amount")}</TableHead>
+            <TableHead>{t("settings.recurring.colFrequency")}</TableHead>
+            <TableHead>{t("settings.recurring.colNext")}</TableHead>
+            <TableHead>{t("settings.recurring.colRuns")}</TableHead>
+            <TableHead>{t("settings.recurring.colActive")}</TableHead>
+            <TableHead className="text-right">{t("settings.recurring.colActions")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -216,7 +218,7 @@ export function RecurringSettingsSection() {
                 <TableCell className={`font-semibold ${isIncome ? "text-green-600" : "text-red-600"}`}>
                   {isIncome ? "+" : ""}{formatCurrency(item.amount, item.currency)}
                 </TableCell>
-                <TableCell className="text-sm">{frequencyLabel(item)}</TableCell>
+                <TableCell className="text-sm">{frequencyLabel(item, t)}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {item.next_occurrence ?? "—"}
                 </TableCell>
@@ -228,13 +230,13 @@ export function RecurringSettingsSection() {
                   />
                 </TableCell>
                 <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" onClick={() => handleShowHistory(item)} title="View history">
+                  <Button variant="ghost" size="sm" onClick={() => handleShowHistory(item)} title={t("settings.recurring.viewHistory")}>
                     <History className="h-4 w-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => handleEdit(item)} title="Edit">
+                  <Button variant="ghost" size="sm" onClick={() => handleEdit(item)} title={t("common.edit")}>
                     <Edit className="h-4 w-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => handleDelete(item)} title="Delete">
+                  <Button variant="ghost" size="sm" onClick={() => handleDelete(item)} title={t("common.delete")}>
                     <Trash2 className="h-4 w-4 text-red-500" />
                   </Button>
                 </TableCell>
@@ -248,12 +250,12 @@ export function RecurringSettingsSection() {
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-[450px]">
           <DialogHeader>
-            <DialogTitle>Edit Recurring Transaction</DialogTitle>
-            <DialogDescription>Update the schedule for this recurring template.</DialogDescription>
+            <DialogTitle>{t("settings.recurring.editTitle")}</DialogTitle>
+            <DialogDescription>{t("settings.recurring.editDescription")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-note">Note</Label>
+              <Label htmlFor="edit-note">{t("common.note")}</Label>
               <Input
                 id="edit-note"
                 value={editNote}
@@ -261,54 +263,47 @@ export function RecurringSettingsSection() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Frequency</Label>
+              <Label>{t("settings.recurring.frequencyLabel")}</Label>
               <Select value={editFrequency} onValueChange={(v) => setEditFrequency(v as RecurringFrequency)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="daily">Daily</SelectItem>
-                  <SelectItem value="weekly">Weekly</SelectItem>
-                  <SelectItem value="biweekly">Every 2 weeks</SelectItem>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                  <SelectItem value="quarterly">Quarterly</SelectItem>
-                  <SelectItem value="yearly">Yearly</SelectItem>
+                  {FREQUENCIES.map((f) => (
+                    <SelectItem key={f} value={f}>{t(`settings.recurring.frequency.${f}`)}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
             {editFrequency === "weekly" && (
               <div className="space-y-2">
-                <Label>Day of week</Label>
+                <Label>{t("settings.recurring.dayOfWeek")}</Label>
                 <Select value={String(editDayOfWeek)} onValueChange={(v) => setEditDayOfWeek(Number(v))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="0">Monday</SelectItem>
-                    <SelectItem value="1">Tuesday</SelectItem>
-                    <SelectItem value="2">Wednesday</SelectItem>
-                    <SelectItem value="3">Thursday</SelectItem>
-                    <SelectItem value="4">Friday</SelectItem>
-                    <SelectItem value="5">Saturday</SelectItem>
-                    <SelectItem value="6">Sunday</SelectItem>
+                    {WEEKDAYS.map((d) => (
+                      <SelectItem key={d} value={d}>{t(`settings.recurring.weekday.${d}`)}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
             )}
             {editFrequency === "monthly" && (
               <div className="space-y-2">
-                <Label>Day of month</Label>
+                <Label>{t("settings.recurring.dayOfMonth")}</Label>
                 <Select value={String(editDayOfMonth)} onValueChange={(v) => setEditDayOfMonth(Number(v))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                       <SelectItem key={d} value={String(d)}>{d}</SelectItem>
                     ))}
-                    <SelectItem value="-1">Last day of month</SelectItem>
+                    <SelectItem value="-1">{t("settings.recurring.lastDayOfMonth")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             )}
             <div className="space-y-2">
-              <Label htmlFor="edit-end-date">End date (optional)</Label>
+              <Label htmlFor="edit-end-date">{t("settings.recurring.endDate")}</Label>
               <Input
                 id="edit-end-date"
                 type="date"
@@ -321,9 +316,9 @@ export function RecurringSettingsSection() {
             )}
           </div>
           <div className="flex justify-end gap-3">
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>{t("common.cancel")}</Button>
             <Button onClick={handleSaveEdit} disabled={isSaving}>
-              {isSaving ? "Saving..." : "Save"}
+              {isSaving ? t("common.saving") : t("common.save")}
             </Button>
           </div>
         </DialogContent>
@@ -333,23 +328,23 @@ export function RecurringSettingsSection() {
       <Dialog open={historyDialogOpen} onOpenChange={setHistoryDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>Execution History</DialogTitle>
+            <DialogTitle>{t("settings.recurring.historyTitle")}</DialogTitle>
             <DialogDescription>
-              {historyItem?.note} — {historyItem && frequencyLabel(historyItem)}
+              {historyItem?.note} — {historyItem && frequencyLabel(historyItem, t)}
             </DialogDescription>
           </DialogHeader>
           <div className="py-2">
             {isLoadingHistory ? (
-              <p className="text-sm text-muted-foreground">Loading...</p>
+              <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
             ) : executions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No executions yet.</p>
+              <p className="text-sm text-muted-foreground">{t("settings.recurring.noExecutions")}</p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Scheduled</TableHead>
-                    <TableHead>Executed</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead>{t("settings.recurring.colScheduled")}</TableHead>
+                    <TableHead>{t("settings.recurring.colExecuted")}</TableHead>
+                    <TableHead className="text-right">{t("common.amount")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -359,7 +354,7 @@ export function RecurringSettingsSection() {
                       <TableRow key={ex.id}>
                         <TableCell className="text-sm">{ex.scheduled_date}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">
-                          {new Date(ex.executed_at).toLocaleDateString()}
+                          {new Date(ex.executed_at).toLocaleDateString(locale)}
                         </TableCell>
                         <TableCell className={`text-right text-sm font-semibold ${isIncome ? "text-green-600" : "text-red-600"}`}>
                           {isIncome ? "+" : ""}{formatCurrency(ex.transaction.amount, ex.transaction.currency)}

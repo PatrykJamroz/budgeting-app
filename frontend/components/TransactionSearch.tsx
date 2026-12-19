@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +38,7 @@ interface TransactionSearchProps {
 }
 
 export function TransactionSearch({ categories, tags, onSearch }: TransactionSearchProps) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -76,7 +78,7 @@ export function TransactionSearch({ categories, tags, onSearch }: TransactionSea
       <div className="relative flex-1 max-w-sm">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-400" />
         <Input
-          placeholder="Search notes..."
+          placeholder={t("wallet.search.placeholder")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="pl-8"
@@ -87,7 +89,7 @@ export function TransactionSearch({ categories, tags, onSearch }: TransactionSea
         <SheetTrigger asChild>
           <Button variant="outline" size="sm" className="relative">
             <SlidersHorizontal className="mr-2 h-4 w-4" />
-            Filters
+            {t("wallet.search.filters")}
             {activeFilterCount > 0 && (
               <span className="ml-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
                 {activeFilterCount}
@@ -98,22 +100,22 @@ export function TransactionSearch({ categories, tags, onSearch }: TransactionSea
 
         <SheetContent className="w-80">
           <SheetHeader>
-            <SheetTitle>Filter transactions</SheetTitle>
+            <SheetTitle>{t("wallet.search.title")}</SheetTitle>
           </SheetHeader>
 
           <div className="mt-6 flex flex-col gap-5">
             {/* Category */}
             <div className="flex flex-col gap-1.5">
-              <Label>Category</Label>
+              <Label>{t("common.category")}</Label>
               <Select
                 value={filters.category || "all"}
                 onValueChange={(v) => setFilter("category", v === "all" ? "" : v)}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Any category" />
+                  <SelectValue placeholder={t("wallet.search.anyCategory")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Any category</SelectItem>
+                  <SelectItem value="all">{t("wallet.search.anyCategory")}</SelectItem>
                   {categories.filter((c) => !c.is_archived).map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name}
@@ -125,19 +127,19 @@ export function TransactionSearch({ categories, tags, onSearch }: TransactionSea
 
             {/* Tag */}
             <div className="flex flex-col gap-1.5">
-              <Label>Tag</Label>
+              <Label>{t("wallet.search.tag")}</Label>
               <Select
                 value={filters.tag || "all"}
                 onValueChange={(v) => setFilter("tag", v === "all" ? "" : v)}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Any tag" />
+                  <SelectValue placeholder={t("wallet.search.anyTag")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Any tag</SelectItem>
-                  {tags.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.name}
+                  <SelectItem value="all">{t("wallet.search.anyTag")}</SelectItem>
+                  {tags.map((tag) => (
+                    <SelectItem key={tag.id} value={tag.id}>
+                      {tag.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -146,7 +148,7 @@ export function TransactionSearch({ categories, tags, onSearch }: TransactionSea
 
             {/* Date range */}
             <div className="flex flex-col gap-1.5">
-              <Label>Date from</Label>
+              <Label>{t("wallet.search.dateFrom")}</Label>
               <Input
                 type="date"
                 value={filters.date_from}
@@ -154,7 +156,7 @@ export function TransactionSearch({ categories, tags, onSearch }: TransactionSea
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>Date to</Label>
+              <Label>{t("wallet.search.dateTo")}</Label>
               <Input
                 type="date"
                 value={filters.date_to}
@@ -164,29 +166,29 @@ export function TransactionSearch({ categories, tags, onSearch }: TransactionSea
 
             {/* Amount range */}
             <div className="flex flex-col gap-1.5">
-              <Label>Min amount</Label>
+              <Label>{t("wallet.search.minAmount")}</Label>
               <Input
                 type="number"
-                placeholder="e.g. -500"
+                placeholder={t("wallet.search.minPlaceholder")}
                 value={filters.min_amount}
                 onChange={(e) => setFilter("min_amount", e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>Max amount</Label>
+              <Label>{t("wallet.search.maxAmount")}</Label>
               <Input
                 type="number"
-                placeholder="e.g. 0"
+                placeholder={t("wallet.search.maxPlaceholder")}
                 value={filters.max_amount}
                 onChange={(e) => setFilter("max_amount", e.target.value)}
               />
             </div>
 
             <div className="flex flex-col gap-2 pt-2">
-              <Button onClick={handleApply}>Apply filters</Button>
+              <Button onClick={handleApply}>{t("wallet.search.apply")}</Button>
               {activeFilterCount > 0 && (
                 <Button variant="ghost" onClick={handleClearAll}>
-                  Clear all
+                  {t("wallet.search.clearAll")}
                 </Button>
               )}
             </div>

@@ -1,6 +1,9 @@
 import { AuthProvider } from "@/contexts/AuthProvider";
 import { ReactQueryProvider } from "@/contexts/QueryClientProvider";
 import type { Metadata } from "next";
+import { I18nProvider } from "@/i18n/I18nProvider";
+import { resources } from "@/i18n/resources";
+import { getRequestLocale } from "@/i18n/server";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
@@ -15,27 +18,30 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Budgeting App",
-  description: "Manage your wallets and track your transactions",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { common } = resources[await getRequestLocale()].translation;
+  return { title: common.appName, description: common.appDescription };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await getRequestLocale();
   return (
-    <html lang="en">
+    <html lang={locale}>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <ReactQueryProvider>
-          <AuthProvider>
-            {children}
-            <Toaster />
-          </AuthProvider>
-        </ReactQueryProvider>
+        <I18nProvider locale={locale}>
+          <ReactQueryProvider>
+            <AuthProvider>
+              {children}
+              <Toaster />
+            </AuthProvider>
+          </ReactQueryProvider>
+        </I18nProvider>
       </body>
     </html>
   );

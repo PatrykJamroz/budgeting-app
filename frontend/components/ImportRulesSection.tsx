@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
 import { axiosInstance } from "@/api/axiosInstance";
 import { Category, ImportRule } from "@/models/wallets";
@@ -36,6 +37,7 @@ interface ImportRulesSectionProps {
  * for similar transactions?". Here the user can search, re-point or delete them.
  */
 export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
+  const { t } = useTranslation();
   const [rules, setRules] = useState<ImportRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -46,7 +48,7 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
       setRules(res.data);
     } catch (err) {
       console.error("Failed to fetch rules:", err);
-      toast.error("Could not load rules");
+      toast.error(t("settings.rules.loadFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -62,10 +64,10 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
         category_id: categoryId,
       });
       setRules((prev) => prev.map((r) => (r.id === rule.id ? res.data : r)));
-      toast.success(`"${rule.keyword}" now goes to ${res.data.category.name}`);
+      toast.success(t("settings.rules.updated", { keyword: rule.keyword, category: res.data.category.name }));
     } catch (err) {
       console.error("Failed to update rule:", err);
-      toast.error("Could not update the rule");
+      toast.error(t("settings.rules.updateFailed"));
     }
   }
 
@@ -73,10 +75,10 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
     try {
       await axiosInstance.delete(`wallets/import-rules/${rule.id}/`);
       setRules((prev) => prev.filter((r) => r.id !== rule.id));
-      toast.success(`Forgot "${rule.keyword}"`);
+      toast.success(t("settings.rules.forgot", { keyword: rule.keyword }));
     } catch (err) {
       console.error("Failed to delete rule:", err);
-      toast.error("Could not delete the rule");
+      toast.error(t("settings.rules.deleteFailed"));
     }
   }
 
@@ -94,14 +96,13 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
   }, [rules, search]);
 
   if (isLoading) {
-    return <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>;
+    return <p className="py-8 text-center text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
 
   if (rules.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
-        No rules yet. They appear when you approve categories in a CSV import, or when you
-        change a transaction&apos;s category and choose &ldquo;Apply&rdquo;.
+        {t("settings.rules.empty")}
       </p>
     );
   }
@@ -109,7 +110,7 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
   return (
     <div className="space-y-4">
       <Input
-        placeholder="Search keyword or category…"
+        placeholder={t("settings.rules.searchPlaceholder")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         className="max-w-sm"
@@ -118,8 +119,8 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Keyword</TableHead>
-              <TableHead className="w-[220px]">Category</TableHead>
+              <TableHead>{t("settings.rules.keyword")}</TableHead>
+              <TableHead className="w-[220px]">{t("common.category")}</TableHead>
               <TableHead className="w-[60px]" />
             </TableRow>
           </TableHeader>
@@ -132,9 +133,9 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
                     {rule.match_on === "source_category" && (
                       <Badge
                         variant="outline"
-                        title="Matches this category name in another app's export"
+                        title={t("settings.rules.oldCategoryTitle")}
                       >
-                        old category
+                        {t("settings.rules.oldCategory")}
                       </Badge>
                     )}
                   </div>
@@ -164,7 +165,7 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
                     variant="ghost"
                     size="icon"
                     onClick={() => deleteRule(rule)}
-                    aria-label={`Delete rule ${rule.keyword}`}
+                    aria-label={t("settings.rules.deleteRule", { keyword: rule.keyword })}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -175,8 +176,7 @@ export function ImportRulesSection({ categories }: ImportRulesSectionProps) {
         </Table>
       </div>
       <p className="text-xs text-muted-foreground">
-        {rules.length} rule{rules.length === 1 ? "" : "s"}. A rule changes future imports only;
-        to recategorize existing transactions, edit one and choose &ldquo;Apply&rdquo;.
+        {t("settings.rules.count", { count: rules.length })}
       </p>
     </div>
   );

@@ -20,6 +20,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { useTranslation } from "react-i18next";
 
 const CURRENCIES: Currency[] = ["usd", "eur", "gbp", "pln"];
 
@@ -36,6 +37,7 @@ interface WalletDialogProps {
 }
 
 export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDialogProps) {
+    const { t } = useTranslation();
     const isEdit = !!wallet;
     const [name, setName] = useState("");
     const [initialValue, setInitialValue] = useState("0");
@@ -82,12 +84,12 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
 
     async function handleSave() {
         if (!name.trim()) {
-            setError("Wallet name is required.");
+            setError(t("general.walletDialog.nameRequired"));
             return;
         }
         const iv = toCents(initialValue) / 100;
         if (initialValue.trim() === "" || isNaN(iv)) {
-            setError("Initial value must be a number.");
+            setError(t("general.walletDialog.initialNotNumber"));
             return;
         }
 
@@ -97,19 +99,19 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
             if (isEdit && wallet) {
                 const payload: Partial<WalletFormData> = { name: name.trim(), initial_value: iv };
                 await axiosInstance.patch(`wallets/${wallet.id}/`, payload);
-                toast.success("Wallet updated");
+                toast.success(t("general.walletDialog.updated"));
             } else {
                 const payload: WalletFormData = { name: name.trim(), initial_value: iv, currency };
                 await axiosInstance.post("wallets/", payload);
-                toast.success("Wallet created");
+                toast.success(t("general.walletDialog.created"));
             }
             onOpenChange(false);
             onSaved();
         } catch (err) {
             const data = (err as { response?: { data?: Record<string, string[]> } })?.response?.data;
-            const msg = data ? Object.values(data).flat().join(" ") : `Failed to ${isEdit ? "update" : "create"} wallet.`;
+            const msg = data ? Object.values(data).flat().join(" ") : (isEdit ? t("general.walletDialog.updateFailed") : t("general.walletDialog.createFailed"));
             setError(msg);
-            toast.error("Failed to save wallet");
+            toast.error(t("general.walletDialog.saveFailedToast"));
         } finally {
             setSaving(false);
         }
@@ -119,22 +121,22 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{isEdit ? "Edit Wallet" : "New Wallet"}</DialogTitle>
+                    <DialogTitle>{isEdit ? t("general.walletDialog.editTitle") : t("general.walletDialog.newTitle")}</DialogTitle>
                 </DialogHeader>
 
                 <div className="grid gap-4 py-2">
                     <div className="grid gap-1">
-                        <Label htmlFor="wallet-name">Name</Label>
+                        <Label htmlFor="wallet-name">{t("general.walletDialog.name")}</Label>
                         <Input
                             id="wallet-name"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            placeholder="e.g. Main Account"
+                            placeholder={t("general.walletDialog.namePlaceholder")}
                         />
                     </div>
 
                     <div className="grid gap-1">
-                        <Label htmlFor="wallet-currency">Currency</Label>
+                        <Label htmlFor="wallet-currency">{t("general.walletDialog.currency")}</Label>
                         <Select value={currency} onValueChange={(v) => setCurrency(v as Currency)} disabled={isEdit}>
                             <SelectTrigger id="wallet-currency">
                                 <SelectValue />
@@ -149,14 +151,14 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
                         </Select>
                         {isEdit && (
                             <p className="text-xs text-muted-foreground">
-                                Currency can&apos;t be changed after a wallet is created.
+                                {t("general.walletDialog.currencyLocked")}
                             </p>
                         )}
                     </div>
 
                     {isEdit && (
                         <div className="grid gap-1">
-                            <Label htmlFor="wallet-balance">Current balance</Label>
+                            <Label htmlFor="wallet-balance">{t("general.walletDialog.currentBalance")}</Label>
                             <Input
                                 id="wallet-balance"
                                 type="number"
@@ -166,14 +168,13 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
                                 placeholder="0.00"
                             />
                             <p className="text-xs text-muted-foreground">
-                                To balance the wallet, type the balance your bank shows. The initial value
-                                changes to match. Your transactions stay as they are.
+                                {t("general.walletDialog.balanceHint")}
                             </p>
                         </div>
                     )}
 
                     <div className="grid gap-1">
-                        <Label htmlFor="wallet-initial">Initial value</Label>
+                        <Label htmlFor="wallet-initial">{t("general.walletDialog.initialValue")}</Label>
                         <Input
                             id="wallet-initial"
                             type="number"
@@ -184,8 +185,8 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
                         />
                         <p className="text-xs text-muted-foreground">
                             {isEdit
-                                ? "The balance before the first transaction."
-                                : "The balance the wallet starts with."}
+                                ? t("general.walletDialog.initialHintEdit")
+                                : t("general.walletDialog.initialHintNew")}
                         </p>
                     </div>
 
@@ -194,10 +195,10 @@ export function WalletDialog({ open, onOpenChange, onSaved, wallet }: WalletDial
 
                 <div className="flex justify-end gap-2">
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Cancel
+                        {t("common.cancel")}
                     </Button>
                     <Button onClick={handleSave} disabled={saving}>
-                        {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Wallet"}
+                        {saving ? t("common.saving") : isEdit ? t("general.saveChanges") : t("general.walletDialog.createWallet")}
                     </Button>
                 </div>
             </DialogContent>

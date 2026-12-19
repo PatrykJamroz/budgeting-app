@@ -1,0 +1,132 @@
+{
+  "title": "Import transactions from CSV",
+  "description": "Upload a CSV file and map columns to import transactions.",
+  "steps": {
+    "upload": "Upload",
+    "mapping": "Map columns",
+    "amount": "Amount config",
+    "filters": "Filters",
+    "categorize": "AI categorize",
+    "review": "Review"
+  },
+  "errors": {
+    "notCsv": "Please select a CSV file",
+    "tooLarge": "File size must not exceed 5MB",
+    "parseFailed": "Failed to parse CSV",
+    "parseFailedFormat": "Failed to parse CSV file. Please check the format.",
+    "importFailed": "Import failed",
+    "executeFailed": "Failed to import transactions. Please try again.",
+    "aiUsage": "AI usage at {{percent}}%",
+    "aiFetchFailed": "Couldn't fetch AI suggestions — rows will import uncategorized"
+  },
+  "upload": {
+    "changeFile": "Change file",
+    "clickToUpload": "Click to upload CSV file",
+    "dragAndDrop": "or drag and drop",
+    "maxSize": "Maximum file size: 5MB"
+  },
+  "mapping": {
+    "amountColumn": "Amount column",
+    "dateColumn": "Date column",
+    "selectColumn": "Select column…",
+    "noteColumns": "Note column(s) (optional)",
+    "noteHint": "Pick one or more columns to merge into the note, in the order you add them.",
+    "addColumn": "Add a column…",
+    "categoryColumn": "Category column (optional)",
+    "tagsColumn": "Tags column (optional)",
+    "tagsHint": "Comma or semicolon separated tag names",
+    "dateFormat": "Date format",
+    "ambiguous": "Ambiguous — please confirm",
+    "detectedFormat": "Detected format: {{format}}",
+    "detectedFormatAmbiguous": "Detected format: {{format}} — dates in this file could be read more than one way, please verify.",
+    "autoDetected": "Auto-detected",
+    "sampleData_one": "Sample data ({{count}} row in total)",
+    "sampleData_other": "Sample data ({{count}} rows in total)"
+  },
+  "amount": {
+    "question": "How should amounts be interpreted?",
+    "modes": {
+      "signed": { "label": "Signed amount", "description": "Amount column has +/- sign" },
+      "type_column": { "label": "Type column", "description": "Separate column for income/expense" },
+      "always_expense": { "label": "Always expense", "description": "All rows are expenses" },
+      "always_income": { "label": "Always income", "description": "All rows are income" }
+    },
+    "typeColumn": "Type column",
+    "selectAColumn": "Select a column…",
+    "incomeValue": "Income value",
+    "incomePlaceholder": "e.g. Income, Credit, +",
+    "expenseValue": "Expense value",
+    "expensePlaceholder": "e.g. Expense, Debit, -",
+    "values": "Values: {{values}}"
+  },
+  "filters": {
+    "title": "Row filters (optional)",
+    "hint": "Only import rows that match these conditions",
+    "add": "Add filter",
+    "empty_one": "No filters added. The {{count}} row will be imported.",
+    "empty_other": "No filters added. All {{count}} rows will be imported.",
+    "valuePlaceholder": "Value…",
+    "operators": {
+      "equals": "Equals",
+      "not_equals": "Not equals",
+      "contains": "Contains",
+      "not_contains": "Not contains"
+    }
+  },
+  "categorize": {
+    "toggle": "Auto-categorize with AI",
+    "toggleHint": "Suggest a category for transactions that don't already have one, using the whole row as context. Review and adjust below before importing.",
+    "prompt": "Suggest categories for uncategorized transactions using AI.",
+    "suggest": "Suggest categories",
+    "analyzing": "Analyzing transactions…",
+    "unavailable": "The AI service is unavailable right now. Learned rules were still applied. Pick categories for the other rows below, or continue and they import uncategorized.",
+    "quotaExceeded": "AI quota reached — some rows were left uncategorized.",
+    "empty": "No uncategorized transactions to suggest.",
+    "help": "Keep a <b>keyword</b> to teach this category for every transaction containing it, now and on future imports. Clear it to apply the category to this row only. Rows marked <b>old category</b> group everything your file filed under that name; your choice is saved for the next import.",
+    "colDescription": "Description",
+    "colCount": "# Txns",
+    "colKeyword": "Apply to (keyword)",
+    "oldCategory": "old category",
+    "learned": "learned",
+    "examples": "e.g. {{examples}}",
+    "allRows": "all “{{name}}” rows",
+    "thisRowOnly": "(this row only)",
+    "off": "AI categorization is off. Transactions will import with their mapped category (if any)."
+  },
+  "review": {
+    "summary": "Import summary",
+    "file": "File:",
+    "totalRows": "Total rows:",
+    "amountMode": "Amount mode:",
+    "filters": "Filters:",
+    "filterCount_one": "{{count}} filter",
+    "filterCount_other": "{{count}} filters",
+    "aiCategorization": "AI categorization:",
+    "categorizedCount": "{{done}}/{{total}} categorized",
+    "off": "Off",
+    "columnMapping": "Column mapping",
+    "amount": "Amount:",
+    "date": "Date:",
+    "note": "Note:",
+    "category": "Category:",
+    "tags": "Tags:",
+    "complete": "Import complete!",
+    "failed": "Import failed",
+    "results": "Results",
+    "imported": "Imported:",
+    "skippedFiltered": "Skipped (filtered):",
+    "skippedDuplicates": "Skipped (duplicates):",
+    "errors": "Errors:",
+    "newCategories": "New categories created",
+    "newTags": "New tags created",
+    "errorsTitle": "Errors",
+    "rowError": "Row {{row}}: {{error}}"
+  },
+  "nav": {
+    "parsing": "Parsing…",
+    "continue": "Continue",
+    "importing": "Importing…",
+    "import": "Import transactions",
+    "done": "Done"
+  }
+}

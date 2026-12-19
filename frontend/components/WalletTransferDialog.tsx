@@ -22,6 +22,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { useTranslation } from "react-i18next";
 
 interface WalletTransferDialogProps {
     open: boolean;
@@ -55,6 +56,7 @@ export function WalletTransferDialog({
     editTransferRef,
     editValues,
 }: WalletTransferDialogProps) {
+    const { t } = useTranslation();
     const isEdit = !!editTransferRef;
     const today = formatDateForAPI(new Date());
 
@@ -138,7 +140,7 @@ export function WalletTransferDialog({
                 const converted = (amount * parseFloat(data.rate)).toFixed(2);
                 setToAmount(converted);
             } catch {
-                setRateError("Could not fetch exchange rate.");
+                setRateError(t("general.transfer.rateFailed"));
             } finally {
                 setIsFetchingRate(false);
             }
@@ -147,6 +149,7 @@ export function WalletTransferDialog({
         return () => {
             if (rateTimerRef.current) clearTimeout(rateTimerRef.current);
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- t only labels the error; a language switch must not refetch the rate
     }, [fromAmount, date, toWalletId, open, isCrossCurrency, toWallet, fromWallet]);
 
     // The three inputs the exchange rate is derived from. Changing any of them
@@ -168,7 +171,7 @@ export function WalletTransferDialog({
 
     async function handleSave() {
         if (!toWalletId || !fromAmount || !date) {
-            setError("To wallet, amount, and date are required.");
+            setError(t("general.transfer.required"));
             return;
         }
         const fa = parseFloat(fromAmount);
@@ -177,14 +180,14 @@ export function WalletTransferDialog({
         // stale `toAmount` left over from an edit would desync the pair).
         const ta = isCrossCurrency ? parseFloat(toAmount || fromAmount) : fa;
         if (fa <= 0 || ta <= 0) {
-            setError("Amounts must be positive.");
+            setError(t("general.transfer.positive"));
             return;
         }
 
         // Validate and parse date
         const dateObj = new Date(date + "T00:00:00Z");
         if (isNaN(dateObj.getTime())) {
-            setError("Invalid date format");
+            setError(t("general.transfer.invalidDate"));
             return;
         }
 
@@ -198,7 +201,7 @@ export function WalletTransferDialog({
                     from_amount: fa,
                     to_amount: ta,
                 });
-                toast.success("Transfer updated");
+                toast.success(t("general.transfer.updated"));
             } else {
                 const payload: TransferFormData = {
                     from_wallet: fromWalletId,
@@ -209,14 +212,14 @@ export function WalletTransferDialog({
                     note,
                 };
                 await createTransfer(payload);
-                toast.success("Transfer saved");
+                toast.success(t("general.transfer.saved"));
             }
             onOpenChange(false);
             onSaved();
         } catch (err) {
-            const message = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Failed to save transfer. Please try again.";
+            const message = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t("general.transfer.saveFailed");
             setError(message);
-            toast.error("Failed to save transfer");
+            toast.error(t("general.transfer.saveFailedToast"));
         } finally {
             setSaving(false);
         }
@@ -227,13 +230,13 @@ export function WalletTransferDialog({
         setDeleting(true);
         try {
             await deleteTransfer(editTransferRef);
-            toast.success("Transfer deleted");
+            toast.success(t("general.transfer.deleted"));
             onOpenChange(false);
             onDeleted();
         } catch (err) {
-            const message = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Failed to delete transfer.";
+            const message = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t("general.transfer.deleteFailed");
             setError(message);
-            toast.error("Failed to save transfer");
+            toast.error(t("general.transfer.deleteFailedToast"));
         } finally {
             setDeleting(false);
         }
@@ -243,20 +246,20 @@ export function WalletTransferDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{isEdit ? "Edit Transfer" : "New Transfer"}</DialogTitle>
+                    <DialogTitle>{isEdit ? t("general.transfer.editTitle") : t("general.transfer.newTitle")}</DialogTitle>
                 </DialogHeader>
 
                 <div className="grid gap-4 py-2">
                     <div className="grid gap-1">
-                        <Label>From</Label>
+                        <Label>{t("general.transfer.from")}</Label>
                         <Input value={fromWallet?.name ?? ""} disabled />
                     </div>
 
                     <div className="grid gap-1">
-                        <Label>To wallet</Label>
+                        <Label>{t("general.transfer.to")}</Label>
                         <Select value={toWalletId} onValueChange={handleToWalletChange} disabled={isEdit}>
                             <SelectTrigger>
-                                <SelectValue placeholder="Select wallet" />
+                                <SelectValue placeholder={t("general.transfer.selectWallet")} />
                             </SelectTrigger>
                             <SelectContent>
                                 {otherWallets.map((w) => (
@@ -269,7 +272,7 @@ export function WalletTransferDialog({
                     </div>
 
                     <div className="grid gap-1">
-                        <Label>Amount ({fromWallet?.currency.toUpperCase()})</Label>
+                        <Label>{t("general.transfer.amount", { currency: fromWallet?.currency.toUpperCase() ?? "" })}</Label>
                         <Input
                             type="number"
                             min="0"
@@ -283,8 +286,8 @@ export function WalletTransferDialog({
                     {isCrossCurrency && (
                         <div className="grid gap-1">
                             <Label>
-                                Received amount ({toWallet?.currency.toUpperCase()})
-                                {isFetchingRate && <span className="ml-2 text-xs text-gray-400">fetching rate…</span>}
+                                {t("general.transfer.received", { currency: toWallet?.currency.toUpperCase() ?? "" })}
+                                {isFetchingRate && <span className="ml-2 text-xs text-gray-400">{t("general.transfer.fetchingRate")}</span>}
                             </Label>
                             <Input
                                 type="number"
@@ -299,7 +302,7 @@ export function WalletTransferDialog({
                     )}
 
                     <div className="grid gap-1">
-                        <Label>Date</Label>
+                        <Label>{t("common.date")}</Label>
                         <Input
                             type="date"
                             value={date}
@@ -308,11 +311,11 @@ export function WalletTransferDialog({
                     </div>
 
                     <div className="grid gap-1">
-                        <Label>Note (optional)</Label>
+                        <Label>{t("general.transfer.noteOptional")}</Label>
                         <Input
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
-                            placeholder="e.g. Rent buffer"
+                            placeholder={t("general.transfer.notePlaceholder")}
                         />
                     </div>
 
@@ -326,32 +329,32 @@ export function WalletTransferDialog({
                             size="sm"
                             onClick={() => setConfirmDelete(true)}
                         >
-                            Delete
+                            {t("common.delete")}
                         </Button>
                     )}
                     {isEdit && confirmDelete && (
                         <div className="flex items-center gap-2">
-                            <span className="text-sm text-red-600">Delete both sides?</span>
+                            <span className="text-sm text-red-600">{t("general.transfer.deleteBoth")}</span>
                             <Button
                                 variant="destructive"
                                 size="sm"
                                 onClick={handleDelete}
                                 disabled={deleting}
                             >
-                                {deleting ? "Deleting…" : "Confirm"}
+                                {deleting ? t("common.deleting") : t("general.transfer.confirm")}
                             </Button>
                             <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
-                                Cancel
+                                {t("common.cancel")}
                             </Button>
                         </div>
                     )}
                     {!confirmDelete && (
                         <div className="flex gap-2 ml-auto">
                             <Button variant="outline" onClick={() => onOpenChange(false)}>
-                                Cancel
+                                {t("common.cancel")}
                             </Button>
                             <Button onClick={handleSave} disabled={saving}>
-                                {saving ? "Saving…" : isEdit ? "Save changes" : "Transfer"}
+                                {saving ? t("common.saving") : isEdit ? t("general.saveChanges") : t("general.transfer.submit")}
                             </Button>
                         </div>
                     )}

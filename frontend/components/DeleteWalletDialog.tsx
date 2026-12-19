@@ -10,6 +10,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useTranslation } from "react-i18next";
 
 interface DeleteWalletDialogProps {
     open: boolean;
@@ -26,6 +27,7 @@ export function DeleteWalletDialog({
     walletName,
     onDeleted,
 }: DeleteWalletDialogProps) {
+    const { t } = useTranslation();
     const [deleting, setDeleting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -34,12 +36,12 @@ export function DeleteWalletDialog({
         setError(null);
         try {
             await axiosInstance.delete(`wallets/${walletId}/`);
-            toast.success("Wallet deleted");
+            toast.success(t("general.deleteWallet.deleted"));
             onOpenChange(false);
             onDeleted();
         } catch {
-            setError("Failed to delete wallet. Please try again.");
-            toast.error("Failed to delete wallet");
+            setError(t("general.deleteWallet.failed"));
+            toast.error(t("general.deleteWallet.failedToast"));
         } finally {
             setDeleting(false);
         }
@@ -49,21 +51,21 @@ export function DeleteWalletDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Delete &quot;{walletName}&quot;?</DialogTitle>
+                    <DialogTitle>{t("general.deleteWallet.title", { name: walletName })}</DialogTitle>
                 </DialogHeader>
 
                 <p className="text-sm text-gray-600">
-                    This will permanently delete the wallet and all its transactions. This action cannot be undone.
+                    {t("general.deleteWallet.body")}
                 </p>
 
                 {error && <p className="text-sm text-red-500">{error}</p>}
 
                 <div className="flex justify-end gap-2 pt-2">
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={deleting}>
-                        Cancel
+                        {t("common.cancel")}
                     </Button>
                     <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-                        {deleting ? "Deleting…" : "Delete Wallet"}
+                        {deleting ? t("common.deleting") : t("general.deleteWallet.confirm")}
                     </Button>
                 </div>
             </DialogContent>

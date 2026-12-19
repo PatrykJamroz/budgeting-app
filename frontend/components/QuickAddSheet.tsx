@@ -9,11 +9,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Delete, Loader2, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { useLocale } from "@/i18n/useLocale";
 import { axiosInstance } from "@/api/axiosInstance";
 import { Category, Currency, ImportRule, Transaction } from "@/models/wallets";
 import { matchRule } from "@/lib/quickEntry";
 import { formatCurrency } from "@/lib/currency";
-import { addDays, dayLabel, formatDateForAPI } from "@/lib/dates";
+import { addDays, dayLabel, formatDateForAPI, weekdayShort } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -40,6 +42,8 @@ function displayAmount(raw: string): string {
 }
 
 export function QuickAddSheet({ open, onClose, walletId, walletName, currency, categories, rules, onChanged }: Props) {
+  const { t } = useTranslation();
+  const { locale } = useLocale();
   const today = formatDateForAPI(new Date());
   const [day, setDay] = useState(today);
   const [income, setIncome] = useState(false);
@@ -151,7 +155,7 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
       onChanged();
     } catch (error) {
       console.error("Failed to undo:", error);
-      toast.error("Could not undo. Delete it from the list.");
+      toast.error(t("wallet.quickAdd.undoFailed"));
     }
   }
 
@@ -167,9 +171,9 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
   }
 
   function dayChipLabel(d: string): { top: string; sub: string } {
-    if (d === today) return { top: "Today", sub: `${d.slice(8, 10)}.${d.slice(5, 7)}` };
-    if (d === addDays(today, -1)) return { top: "Yesterday", sub: `${d.slice(8, 10)}.${d.slice(5, 7)}` };
-    const [dow, dm] = dayLabel(d).split(" ");
+    if (d === today) return { top: t("common.today"), sub: `${d.slice(8, 10)}.${d.slice(5, 7)}` };
+    if (d === addDays(today, -1)) return { top: t("common.yesterday"), sub: `${d.slice(8, 10)}.${d.slice(5, 7)}` };
+    const [dow, dm] = dayLabel(d, locale).split(" ");
     return { top: dow, sub: dm };
   }
 
@@ -197,12 +201,16 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
       setSavedCount((n) => n + 1);
       setLastSaved({
         id: created.id,
-        text: `Saved ${formatCurrency(signed, currency)} · ${category?.name ?? "Uncategorized"} · ${dayLabel(day)}`,
+        text: t("wallet.quickAdd.savedBanner", {
+          amount: formatCurrency(signed, currency),
+          category: category?.name ?? t("common.uncategorized"),
+          day: dayLabel(day, locale),
+        }),
       });
       onChanged();
     } catch (error) {
       console.error("Failed to save:", error);
-      toast.error("Could not save. Try again.");
+      toast.error(t("wallet.quickAdd.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -214,16 +222,16 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Quick add"
+      aria-label={t("wallet.page.quickAdd")}
       className="fixed inset-0 z-50 bg-[#F5F4EF] text-foreground"
     >
       <div className="mx-auto flex h-[100dvh] max-w-md flex-col gap-3 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))]">
         {/* Header */}
         <div className="flex h-10 shrink-0 items-center justify-between">
-          <button type="button" aria-label="Close" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-lg">
+          <button type="button" aria-label={t("common.close")} onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-lg">
             <X className="h-6 w-6" />
           </button>
-          <div className="flex rounded-[10px] bg-[#E9E7E0] p-[3px]" role="group" aria-label="Kind">
+          <div className="flex rounded-[10px] bg-[#E9E7E0] p-[3px]" role="group" aria-label={t("wallet.quickAdd.kind")}>
             {[false, true].map((isIncome) => (
               <button
                 key={String(isIncome)}
@@ -238,17 +246,17 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
                   income === isIncome ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"
                 )}
               >
-                {isIncome ? "Income" : "Expense"}
+                {isIncome ? t("common.income") : t("common.expense")}
               </button>
             ))}
           </div>
-          <div className="w-16 whitespace-nowrap text-right text-xs text-muted-foreground">{savedCount ? `${savedCount} saved` : ""}</div>
+          <div className="w-16 whitespace-nowrap text-right text-xs text-muted-foreground">{savedCount ? t("wallet.quickAdd.savedCount", { count: savedCount }) : ""}</div>
         </div>
 
         {lastSaved && (
           <div role="status" className="flex shrink-0 items-center gap-3 rounded-xl bg-foreground px-3.5 py-2.5 text-[13px] text-[#F5F4EF]">
             <span className="flex-1">{lastSaved.text}</span>
-            <button type="button" onClick={undoLast} className="font-semibold text-[#9FD3B6]">Undo</button>
+            <button type="button" onClick={undoLast} className="font-semibold text-[#9FD3B6]">{t("common.undo")}</button>
           </div>
         )}
 
@@ -260,8 +268,8 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
           })}
           <DayChip
             on={pickedOther}
-            top={pickedOther ? dayLabel(day).split(" ")[0] : "Pick…"}
-            sub={pickedOther ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : "date"}
+            top={pickedOther ? weekdayShort(day, locale) : t("wallet.quickAdd.pick")}
+            sub={pickedOther ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : t("wallet.quickAdd.pickSub")}
             onClick={() => {
               const input = dateInputRef.current;
               if (!input) return;
@@ -272,7 +280,7 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
           <input
             ref={dateInputRef}
             type="date"
-            aria-label="Pick a date"
+            aria-label={t("wallet.quickAdd.pickDate")}
             max={today}
             value={day}
             onChange={(e) => e.target.value && setDay(e.target.value > today ? today : e.target.value)}
@@ -295,9 +303,9 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
             <span className="ml-2 text-xl">{currency.toUpperCase()}</span>
           </div>
           <div className="mt-0.5 text-xs text-muted-foreground">
-            {dayChipLabel(day).top === "Today" || dayChipLabel(day).top === "Yesterday"
-              ? `${dayChipLabel(day).top}, ${dayChipLabel(day).sub}`
-              : dayLabel(day)}{" "}
+            {day === today || day === addDays(today, -1)
+              ? t("wallet.quickAdd.dayWithDate", { day: dayChipLabel(day).top, date: dayChipLabel(day).sub })
+              : dayLabel(day, locale)}{" "}
             · {walletName}
           </div>
         </div>
@@ -305,12 +313,12 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
         {/* Note and places */}
         <div className="flex shrink-0 flex-col gap-1.5">
           <div className="flex gap-1.5">
-            <label htmlFor="quick-add-note" className="sr-only">Where or what</label>
+            <label htmlFor="quick-add-note" className="sr-only">{t("wallet.quickAdd.noteLabel")}</label>
             <input
               id="quick-add-note"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Where? (optional)"
+              placeholder={t("wallet.quickAdd.notePlaceholder")}
               autoComplete="off"
               enterKeyHint="done"
               onKeyDown={(e) => {
@@ -328,7 +336,7 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
                   expectBack ? "border-orange-800 bg-orange-100 text-orange-800" : "bg-white text-muted-foreground"
                 )}
               >
-                <Undo2 className="h-4 w-4" /> Back
+                <Undo2 className="h-4 w-4" /> {t("wallet.quickAdd.back")}
               </button>
             )}
           </div>
@@ -377,13 +385,13 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
               onClick={() => setShowAllCats((v) => !v)}
               className="flex h-[52px] items-center justify-center rounded-[10px] border border-dashed bg-white text-xs font-medium text-muted-foreground"
             >
-              {showAllCats ? "Less" : `More (${orderedCats.length - GRID_SIZE})`}
+              {showAllCats ? t("wallet.quickAdd.less") : t("wallet.quickAdd.more", { count: orderedCats.length - GRID_SIZE })}
             </button>
           )}
         </div>
         {!pickedCat && ruleCat && category && (
           <p className="-mt-1 shrink-0 text-center text-[11px] text-muted-foreground">
-            {category.name} from your rule for “{note.trim()}”
+            {t("wallet.quickAdd.fromRule", { category: category.name, note: note.trim() })}
           </p>
         )}
 
@@ -394,7 +402,7 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
               key={k}
               type="button"
               onClick={() => press(k)}
-              aria-label={k === "del" ? "Delete digit" : k === "," ? "Decimal comma" : k}
+              aria-label={k === "del" ? t("wallet.quickAdd.deleteDigit") : k === "," ? t("wallet.quickAdd.decimalComma") : k}
               className="flex h-[50px] items-center justify-center rounded-[10px] bg-white font-mono text-[22px] font-medium active:bg-[#E9E7E0]"
             >
               {k === "del" ? <Delete className="h-6 w-6" /> : k}
@@ -412,7 +420,7 @@ export function QuickAddSheet({ open, onClose, walletId, walletName, currency, c
           )}
         >
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-          Save and add the next one
+          {t("wallet.quickAdd.saveNext")}
         </button>
       </div>
     </div>

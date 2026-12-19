@@ -11,27 +11,31 @@ import {
 } from "@/components/ui/chart";
 import { MonthlyTrendPoint } from "@/models/wallets";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+import { useTranslation } from "react-i18next";
+import { useLocale } from "@/i18n/useLocale";
+import { shortMonthYearLabel } from "@/lib/dates";
 
 interface MonthlyTrendChartProps {
   data: MonthlyTrendPoint[];
 }
 
-const chartConfig = {
-  income: { label: "Income", color: "#2F7D5B" },
-  expenses: { label: "Expenses", color: "#B91C1C" },
-  net: { label: "Net", color: "#6B6A63" },
-} satisfies ChartConfig;
-
-function formatMonthLabel(month: string): string {
+function formatMonthLabel(month: string, locale: string): string {
   // "2026-04" → "Apr 2026"
   const [y, m] = month.split("-").map(Number);
   if (!y || !m) return month;
-  return new Date(y, m - 1, 1).toLocaleString("default", { month: "short", year: "numeric" });
+  return shortMonthYearLabel(y, m - 1, locale);
 }
 
 export function MonthlyTrendChart({ data }: MonthlyTrendChartProps) {
+  const { t } = useTranslation();
+  const { locale } = useLocale();
+  const chartConfig = {
+    income: { label: t("common.income"), color: "#2F7D5B" },
+    expenses: { label: t("common.expenses"), color: "#B91C1C" },
+    net: { label: t("general.trend.net"), color: "#6B6A63" },
+  } satisfies ChartConfig;
   const points = data.map((d) => ({
-    month: formatMonthLabel(d.month),
+    month: formatMonthLabel(d.month, locale),
     income: Number(d.income),
     expenses: Number(d.expenses),
     net: Number(d.net),
@@ -39,11 +43,11 @@ export function MonthlyTrendChart({ data }: MonthlyTrendChartProps) {
 
   return (
     <Panel>
-      <PanelHeader title="Monthly trend" note="Last 6 months" />
+      <PanelHeader title={t("general.trend.title")} note={t("general.trend.note")} />
       <div className="px-5 py-4">
         {points.length < 2 ? (
           <p className="py-8 text-center text-muted-foreground">
-            Add more transactions to see your trend.
+            {t("general.trend.empty")}
           </p>
         ) : (
           <ChartContainer config={chartConfig} className="h-[260px] w-full">
