@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { QuickEntryLine } from "@/components/QuickEntryLine";
 import { QuickAddSheet } from "@/components/QuickAddSheet";
+import { AIAssistant } from "@/components/AIAssistant";
 import { MonthCalendar } from "@/components/MonthCalendar";
 import { DayGroupedList, dayOf, refundLeft } from "@/components/DayGroupedList";
 import { TransactionDialog, CategoryChange } from "@/components/TransactionDialog";
@@ -506,6 +507,7 @@ export default function WalletPage() {
             </div>
 
             <div className="ml-auto flex items-center gap-2">
+              <AIAssistant walletId={walletId} walletName={wallet.name} />
               <Button variant="outline" size="sm" onClick={() => router.push(`/wallet/${walletId}/metrics`)}>
                 <BarChart3 className="mr-1.5 h-4 w-4" /> Metrics
               </Button>

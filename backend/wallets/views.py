@@ -29,6 +29,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from .services import apply_rule, learning_context, GenericCSVImportService, DashboardService, get_rate, SavingsGoalService, suggest_keyword
 from .ai import QuotaExceededError, ai_service, categorize_signatures
+from . import insights
 import json
 
 logger = logging.getLogger(__name__)
@@ -1477,6 +1478,50 @@ class AIQuotaView(APIView):
 
     def get(self, request):
         return Response(ai_service.get_quota_status(request.user))
+
+
+class AIChatView(APIView):
+    """POST /api/ai/chat/  The money assistant.
+
+    Body: {"messages": [{"role": "user"|"assistant", "content": "..."}, ...],
+           "wallet_id": "<uuid>" (optional: limit the data to one wallet)}
+    Returns {"reply": "...", "usage_warning": {...} | null}.
+    The browser keeps the chat history and sends it with each question.
+    """
+    permission_classes = [IsAuthenticated]
+    authentication_classes = [JWTAuthentication]
+
+    def post(self, request):
+        chat, error = insights.validate_chat(request.data.get("messages"))
+        if error:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
+
+        wallet = None
+        wallet_id = request.data.get("wallet_id")
+        if wallet_id:
+            try:
+                wallet = Wallet.objects.get(id=uuid.UUID(str(wallet_id)), user=request.user)
+            except (ValueError, Wallet.DoesNotExist):
+                return Response({"detail": "Wallet not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        context = insights.build_context(request.user, wallet=wallet)
+        messages = insights.build_messages(context, chat)
+        # QuotaExceededError -> HTTP 429 via the global exception handler.
+        try:
+            response, warning = ai_service.complete(request.user, "chat", messages)
+        except QuotaExceededError:
+            raise
+        except Exception:
+            logger.exception("AI chat failed")
+            return Response(
+                {"detail": "The AI service is unavailable right now.", "code": "ai_unavailable"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        reply = (response.content or "").strip()
+        if not reply:
+            reply = "I could not answer that. Try asking in another way."
+        return Response({"reply": reply, "usage_warning": warning})
 
 
 class CategorizeView(APIView):

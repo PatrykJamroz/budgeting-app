@@ -114,6 +114,8 @@ POST       /api/wallets/{wallet_id}/import/execute/
 GET/POST   /api/wallets/import-rules/                    (learned rules: keyword or old category → category)
 GET/PATCH/DELETE  /api/wallets/import-rules/{id}/
 POST       /api/wallets/import-rules/apply/              ("apply to similar": recategorize existing txns + remember)
+POST       /api/ai/chat/         (money assistant: {messages, wallet_id?} -> {reply, usage_warning})
+GET        /api/ai/quota/
 POST       /api/token/           (login)
 POST       /api/token/refresh/
 # POST     /api/register/         ⚠️ NOT IMPLEMENTED — planned (Auth batch). Create users via `createsuperuser`.
@@ -141,6 +143,10 @@ Business logic lives in `backend/wallets/services.py` (`GenericCSVImportService`
 **Signatures and groups:** a row's signature joins its columns with ` | `, leaving out the mapped date and amount and any column with one value in every row (wallet, currency, author). Review groups come in two kinds. `source_category`: the file has its own category column (another app's export) and the value matches no existing category, so all rows with that value form one group (`key` = `category:<value>`, with a few `examples` from the note/tags). `text`: every other row, grouped by identical signature. A full history export therefore needs one decision per old category, not per row.
 
 **Learned category rules (`ImportCategoryRule`):** a user-taught mapping with `match_on` = `text` (keyword found in the row text as **whole words**, case-insensitive, after `|` and repeated whitespace fold to one space; "dom" does not match "domestos"; longest keyword wins) or `source_category` (keyword equals the file's own category value). Rules apply **before** the LLM is called, so a merchant or old category taught once is free and instant on every later import. Suggested keywords come from the mapped note and tags columns (`services.suggest_keyword()`, at most 3 leading words). Execute's `rules` param (list of `{keyword, category_id, match_on}`) upserts them. Resolution order in AI mode: matching mapped value → (old-category rows) text rule → this import's choice for the group → old-category rule; (other rows) exact-signature `ai_categories` override → text rule → Uncategorized. The AI prompt also gets `services.learning_context()`: the user's rules and most frequent note → category pairs, so suggestions follow the user's habits. Outside import, `POST /api/wallets/import-rules/apply/` (`{category_id, keyword | note, include_categorized, dry_run, remember}`) gives a category to existing transactions whose note matches, by default only uncategorized ones, and saves the keyword as a rule; the frontend offers it after an edit changes a transaction's category. Rules are listed and edited in Settings → Rules.
+
+## Money Assistant
+
+"Ask AI" in the top bar of the dashboard and the wallet page opens a chat panel (`frontend/components/AIAssistant.tsx`). `POST /api/ai/chat/` gets the chat history from the browser (kept in `sessionStorage`, up to 20 turns) and sends Claude a plain-text summary of the user's money as the system prompt: 12 months of totals, spending per category, frequent notes of the last 90 days, the largest expenses, budgets, goals, money expected back (`wallets/insights.py`, `build_context()`). The wallet page limits the summary to that wallet. Transfers between own wallets are not counted as income or spending. No tools and no streaming: one request per question. Settings: `AI_CHAT_MODEL` (default `claude-sonnet-5-5`, with server-side refusal fallback on) and `AI_CHAT_EFFORT` (default `medium`). Usage counts toward the monthly token quota as feature `chat`.
 
 ## Data Storage & Backups
 
