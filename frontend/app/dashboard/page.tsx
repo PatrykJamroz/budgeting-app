@@ -12,6 +12,7 @@ import axios from "axios";
 import {
     AppShell, EXPENSE_TEXT, HeadlineFigure, INCOME_TEXT, PageMessage, Panel, PanelHeader, Stat,
 } from "@/components/AppShell";
+import { AIAssistant } from "@/components/AIAssistant";
 import { CategoryBreakdown } from "@/components/CategoryBreakdown";
 import { MonthlyTrendChart } from "@/components/MonthlyTrendChart";
 import { formatCurrency, getLocaleCurrency } from "@/lib/currency";
@@ -117,9 +118,12 @@ export default function DashboardPage() {
             <AppShell
                 left={<h1 className="text-base font-bold">All wallets</h1>}
                 right={
-                    <Button variant="outline" size="sm" onClick={() => setWalletDialogOpen(true)}>
-                        <Plus className="mr-1.5 h-4 w-4" /> New wallet
-                    </Button>
+                    <>
+                        <AIAssistant />
+                        <Button variant="outline" size="sm" onClick={() => setWalletDialogOpen(true)}>
+                            <Plus className="mr-1.5 h-4 w-4" /> New wallet
+                        </Button>
+                    </>
                 }
             >
                 {loadError ? (

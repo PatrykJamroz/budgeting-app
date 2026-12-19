@@ -22,3 +22,20 @@ export const suggestImportCategories = (walletId: string, formData: FormData) =>
     formData,
     { headers: { "Content-Type": "multipart/form-data" } }
   );
+
+// Money assistant chat. The browser keeps the history and sends it each time.
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatResponse {
+  reply: string;
+  usage_warning: { percent_used: number; threshold: number } | null;
+}
+
+export const askAssistant = (messages: ChatMessage[], walletId?: string) =>
+  axiosInstance.post<ChatResponse>("ai/chat/", {
+    messages,
+    ...(walletId ? { wallet_id: walletId } : {}),
+  });

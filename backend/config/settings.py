@@ -175,6 +175,15 @@ AI_EFFORT = env("AI_EFFORT", default="low")
 AI_DEFAULT_MODEL = env("AI_MODEL", default="claude-haiku-5-5")
 AI_MODELS = {
     "auto_categorize": env("AI_CATEGORIZE_MODEL", default=AI_DEFAULT_MODEL),
+    # The money assistant chat (wallets/insights.py). Analysis and saving
+    # advice need more judgment than a category lookup, so it uses Sonnet.
+    "chat": env("AI_CHAT_MODEL", default="claude-sonnet-5-5"),
+}
+
+# Effort per feature, where it differs from AI_EFFORT. Spending analysis and
+# saving advice need more thought than a category lookup.
+AI_EFFORTS = {
+    "chat": env("AI_CHAT_EFFORT", default="medium"),
 }
 
 # CSV import AI categorization

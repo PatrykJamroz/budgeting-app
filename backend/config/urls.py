@@ -22,7 +22,7 @@ from rest_framework_simplejwt.views import (
 )
 from wallets.views import (
     TransactionCreate, TransactionDetail, UserDashboard,
-    ExchangeRateView, UserProfileView, HealthView, AIQuotaView,
+    ExchangeRateView, UserProfileView, HealthView, AIQuotaView, AIChatView,
 )
 
 urlpatterns = [
@@ -35,6 +35,7 @@ urlpatterns = [
     path('api/profile/', UserProfileView.as_view(), name='user-profile'),
     path('api/health/', HealthView.as_view(), name='health'),
     path('api/ai/quota/', AIQuotaView.as_view(), name='ai-quota'),
+    path('api/ai/chat/', AIChatView.as_view(), name='ai-chat'),
     path('api/token/', CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
 ]

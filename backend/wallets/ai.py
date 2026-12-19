@@ -28,11 +28,12 @@ class QuotaExceededError(Exception):
 
 @runtime_checkable
 class LLMProvider(Protocol):
-    def complete(self, messages: list[dict], model: str) -> LLMResponse: ...
+    def complete(self, messages: list[dict], model: str, effort: str | None = None) -> LLMResponse: ...
 
 
 class OpenAIAdapter:
-    def complete(self, messages: list[dict], model: str) -> LLMResponse:
+    def complete(self, messages: list[dict], model: str, effort: str | None = None) -> LLMResponse:
+        # effort is a Claude setting; OpenAI chat models ignore it.
         from openai import OpenAI
         client = OpenAI(api_key=settings.OPENAI_API_KEY)
         # NOTE: gpt-4o / gpt-4o-mini accept `max_tokens`. If you later switch a
@@ -50,6 +51,10 @@ class OpenAIAdapter:
         )
 
 
+# Models that accept server-side refusal fallbacks (beta). Haiku 5.5 has none.
+FALLBACK_MODELS = {"claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"}
+
+
 class AnthropicAdapter:
     """Claude through the Messages API.
 
@@ -61,7 +66,7 @@ class AnthropicAdapter:
     def __init__(self):
         self._client = None
 
-    def complete(self, messages: list[dict], model: str) -> LLMResponse:
+    def complete(self, messages: list[dict], model: str, effort: str | None = None) -> LLMResponse:
         import anthropic
 
         if self._client is None:
@@ -75,15 +80,25 @@ class AnthropicAdapter:
         kwargs = {}
         if system:
             kwargs["system"] = system
-        response = self._client.messages.create(
+        params = dict(
             model=model,
             # Thinking counts toward max_tokens on current models, so leave
             # room above the short JSON answer.
             max_tokens=16000,
-            output_config={"effort": settings.AI_EFFORT},
+            output_config={"effort": effort or settings.AI_EFFORT},
             messages=chat,
             **kwargs,
         )
+        if model in FALLBACK_MODELS:
+            # If a safety classifier declines the request, the API retries it
+            # on a substitute model chosen for the refusal category.
+            response = self._client.beta.messages.create(
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+                **params,
+            )
+        else:
+            response = self._client.messages.create(**params)
 
         if response.stop_reason == "refusal":
             logger.warning(
@@ -198,7 +213,11 @@ class AIService:
             raise QuotaExceededError(f"Monthly token quota of {limit:,} exceeded.")
 
         llm = get_provider(provider)
-        response = llm.complete(messages, model)
+        effort = getattr(settings, "AI_EFFORTS", {}).get(feature)
+        if effort:
+            response = llm.complete(messages, model, effort=effort)
+        else:
+            response = llm.complete(messages, model)
 
         cost = self._compute_cost(provider, model, response.input_tokens, response.output_tokens)
 

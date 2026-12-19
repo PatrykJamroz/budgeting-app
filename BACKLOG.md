@@ -47,11 +47,12 @@ After 2 to 3 months of history, suggest budget limits, for example "You spend ab
 - Frontend: dismissible cards at the bottom of `BudgetPanel` with a one-click "Set this limit".
 - Files: `wallets/views.py`, `wallets/urls.py`, `wallets/ai.py`, `frontend/components/BudgetPanel.tsx`, `frontend/api/budgets.ts`.
 
-### 4. AI chat and financial tips (priority 3, size L)
+### 4. AI financial tips and a deeper assistant (priority 3, size M)
 
-A chat panel for questions such as "How does this month compare to last?", plus proactive tips as dismissible cards on the dashboard.
-- Backend: `POST /api/chat/` passes balance, category totals, budget status and recent transactions to Claude with tool use, and streams the answer.
-- Frontend: a collapsible `AIChat.tsx` widget on the dashboard and wallet pages. History stays in `localStorage`.
+The money assistant chat exists (see `CLAUDE.md`, "Money Assistant"). It sends a fixed summary and has no tools. Open items:
+- Proactive tips as dismissible cards on the dashboard.
+- Tools for questions the summary cannot answer, for example one transaction search or a period older than 12 months.
+- Streaming, if answers feel slow.
 
 ### 5. Bank CSV presets (priority 3, size S)
 
@@ -112,4 +113,5 @@ For behavior and API details, read `CLAUDE.md`. For history, read `git log`.
 - Search, filters, infinite scroll, custom date ranges.
 - One wallet page to log and review: a quick entry line on a day that stays after each save, a day-grouped list, a calendar, money expected back and entries without a category. A phone Quick add screen. Expected refunds on transactions.
 - LLM layer with Claude as the default provider, per-user monthly token quota, usage log, and AI category suggestion in the transaction dialog.
+- Money assistant: an "Ask AI" chat panel on the dashboard and wallet pages.
 - Self-host: `.env` settings, health endpoint, auto-deploy from `main` every 5 minutes, nightly backups copied to the Mac, soft-delete for wallets.
