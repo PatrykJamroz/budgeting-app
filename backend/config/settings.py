@@ -136,6 +136,10 @@ LANGUAGE_CODE = 'en-us'
 
 TIME_ZONE = 'UTC'
 
+# The user's own time zone. CSV timestamps with an explicit offset are read
+# in it, so an entry made just after midnight keeps its local day.
+LOCAL_TIME_ZONE = env("LOCAL_TIME_ZONE", default="Europe/Warsaw")
+
 USE_I18N = True
 
 USE_TZ = True

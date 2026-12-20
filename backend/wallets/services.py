@@ -1,6 +1,6 @@
 import collections
 from collections import defaultdict
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from datetime import timedelta
 from math import ceil
 import csv
@@ -8,6 +8,7 @@ import datetime
 import logging
 import re
 from datetime import date as _date
+from zoneinfo import ZoneInfo
 import requests
 from django.conf import settings
 from django.db import transaction
@@ -689,9 +690,13 @@ class GenericCSVImportService:
         # Handles: 2024-01-15, 2024-01-15T10:30:00, 2024-01-15T10:30:00Z
         try:
             dt = datetime.datetime.fromisoformat(date_str.replace("Z", "+00:00"))
-            if dt.tzinfo is None:
-                dt = timezone.make_aware(dt)
-            return dt
+            if dt.tzinfo is not None:
+                # The app's day is the first 10 characters of the stored UTC
+                # timestamp, so a file's explicit offset (e.g. "+00:00" from a
+                # budgeting-app export) is turned into the user's wall-clock
+                # time first. Otherwise 00:22 on 1 May in Warsaw lands on 30 April.
+                dt = dt.astimezone(ZoneInfo(settings.LOCAL_TIME_ZONE)).replace(tzinfo=None)
+            return timezone.make_aware(dt)
         except ValueError:
             pass
 
@@ -754,7 +759,10 @@ class GenericCSVImportService:
         cleaned = self._clean_amount(amount_str)
 
         try:
-            amount = Decimal(cleaned)
+            # Round to the stored precision now: some exports carry 8 decimals
+            # (13955.13134888). Unrounded, the duplicate check compares them with
+            # the stored 13955.13 and re-importing the same file adds them again.
+            amount = Decimal(cleaned).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         except InvalidOperation:
             raise ValueError(f"Invalid amount: {amount_str}")
 
