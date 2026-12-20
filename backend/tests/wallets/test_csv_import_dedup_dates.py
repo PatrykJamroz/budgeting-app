@@ -133,3 +133,49 @@ class CSVImportDedupAndDateFormatTests(TestCase):
             svc = self._svc("Date,Amount\nx,1\n")
             dt = svc._parse_date(value)
             self.assertEqual((dt.month, dt.day), expected, value)
+
+
+# Export from the previous budgeting app: UTC timestamps with an explicit
+# offset, amounts with 8 decimals (currency conversions), one wallet.
+HISTORY_EXPORT = (
+    'Date,Wallet,Type,"Category name",Amount,Currency,Note,Labels,Author\n'
+    '2025-04-30T22:22:12+00:00,PJ,Expense,"Prezenty i dontacje ",-100.00000000,PLN,,,"Patryk J"\n'
+    '2025-01-10T23:30:00+00:00,PJ,Expense,Dom,-11.20000000,PLN,,,"Patryk J"\n'
+    '2025-06-10T12:00:00+00:00,PJ,Income,Wypłata,13955.13134888,PLN,,,"Patryk J"\n'
+    '2025-06-11T12:00:00+00:00,PJ,Expense,Inne,-254.53098000,PLN,,,"Patryk J"\n'
+)
+HISTORY_MAPPING = {"amount": "Amount", "date": "Date", "note": ["Note"], "category": "Category name"}
+
+
+class HistoryExportImportTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="hist", password="p")
+        self.wallet = Wallet.objects.create(
+            user=self.user, name="PJ", currency="pln", initial_value=0
+        )
+
+    def _execute(self):
+        return GenericCSVImportService(
+            self.user, self.wallet, io.BytesIO(HISTORY_EXPORT.encode())
+        ).execute(HISTORY_MAPPING, {"mode": "signed"})
+
+    def test_offset_timestamps_keep_the_local_day(self):
+        self._execute()
+        days = sorted(t.date.isoformat()[:10] for t in Transaction.objects.all())
+        # 22:22 UTC on 30 April is 00:22 on 1 May in Warsaw (summer time);
+        # 23:30 UTC on 10 January is 00:30 on 11 January (winter time).
+        self.assertIn("2025-05-01", days)
+        self.assertIn("2025-01-11", days)
+        self.assertNotIn("2025-04-30", days)
+
+    def test_long_decimals_are_rounded_and_dedup_on_rerun(self):
+        first = self._execute()
+        self.assertEqual(first["stats"]["imported"], 4)
+        amounts = sorted(str(t.amount) for t in Transaction.objects.all())
+        self.assertIn("13955.13", amounts)
+        self.assertIn("-254.53", amounts)
+
+        second = self._execute()
+        self.assertEqual(second["stats"]["imported"], 0)
+        self.assertEqual(second["stats"]["skipped_duplicates"], 4)
+        self.assertEqual(Transaction.objects.count(), 4)
