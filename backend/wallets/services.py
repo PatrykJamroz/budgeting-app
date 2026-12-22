@@ -303,7 +303,7 @@ class GenericCSVImportService:
         }
 
     def execute(self, column_mapping, amount_config, filters=None, ai_categories=None,
-                rules=None, date_format="auto"):
+                rules=None, date_format="auto", date_from=None, date_to=None):
         """
         Import transactions using user's column mapping.
 
@@ -338,6 +338,12 @@ class GenericCSVImportService:
             date_format: 'auto' (default), 'DMY', 'MDY' or 'YMD'. Controls how
                 ambiguous numeric dates like 01/02/2024 are read. 'auto'
                 pre-scans the whole date column (see _resolve_date_order).
+
+            date_from, date_to: Optional inclusive bounds (date objects) on
+                each row's PARSED date. Checked after the date is parsed per
+                date_format, not against the raw CSV string, so a bound works
+                the same regardless of the file's date order. Rows outside the
+                range are skipped (not an error, not counted as a duplicate).
 
         Returns:
             dict: {
@@ -396,6 +402,7 @@ class GenericCSVImportService:
             "total_rows": len(self.rows),
             "imported": 0,
             "skipped_filtered": 0,
+            "skipped_date_range": 0,
             "skipped_duplicates": 0,
             "errors": 0,
         }
@@ -409,12 +416,17 @@ class GenericCSVImportService:
                 continue
 
             # Try to import this row
-            result = self._import_row(row_num, row, column_mapping, amount_config)
+            result = self._import_row(
+                row_num, row, column_mapping, amount_config,
+                date_from=date_from, date_to=date_to,
+            )
 
             if result == "created":
                 stats["imported"] += 1
             elif result == "duplicate":
                 stats["skipped_duplicates"] += 1
+            elif result == "skipped_date_range":
+                stats["skipped_date_range"] += 1
             elif result.startswith("error:"):
                 stats["errors"] += 1
                 errors.append({"row": row_num, "error": result[6:]})
@@ -516,7 +528,8 @@ class GenericCSVImportService:
         best = max(counts, key=counts.get)
         return best if counts[best] > 0 else ","
 
-    def _import_row(self, row_num, row, column_mapping, amount_config):
+    def _import_row(self, row_num, row, column_mapping, amount_config,
+                     date_from=None, date_to=None):
         """
         Import a single CSV row as a Transaction.
 
@@ -528,8 +541,12 @@ class GenericCSVImportService:
 
         📚 Docs: https://docs.djangoproject.com/en/stable/topics/db/transactions/
 
+        Args:
+            date_from, date_to: Optional inclusive bounds (date objects),
+                checked against the row's PARSED date (not the raw string).
+
         Returns:
-            str: 'created', 'duplicate', or 'error:message'
+            str: 'created', 'duplicate', 'skipped_date_range', or 'error:message'
         """
 
         try:
@@ -555,6 +572,13 @@ class GenericCSVImportService:
                 )
 
             date = self._parse_date(date_str)
+
+            row_date = date.date()
+            if date_from and row_date < date_from:
+                return "skipped_date_range"
+            if date_to and row_date > date_to:
+                return "skipped_date_range"
+
             amount = self._convert_amount(
                 amount_str, row, column_mapping, amount_config
             )

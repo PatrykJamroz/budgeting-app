@@ -698,6 +698,10 @@ class CSVExecuteView(APIView):
         # default ('auto') applies instead of failing the choice validation.
         if request.data.get('date_format'):
             data['date_format'] = request.data['date_format']
+        if request.data.get('date_from'):
+            data['date_from'] = request.data['date_from']
+        if request.data.get('date_to'):
+            data['date_to'] = request.data['date_to']
 
         ai_categories = None
         rules = None
@@ -728,6 +732,8 @@ class CSVExecuteView(APIView):
         amount_config = serializer.validated_data['amount_config']
         filters = serializer.validated_data.get('filters', [])
         date_format = serializer.validated_data.get('date_format', 'auto')
+        date_from = serializer.validated_data.get('date_from')
+        date_to = serializer.validated_data.get('date_to')
 
         # Only pass a dict through (None => legacy auto-create behavior).
         if not isinstance(ai_categories, dict):
@@ -741,6 +747,7 @@ class CSVExecuteView(APIView):
                 column_mapping, amount_config, filters,
                 ai_categories=ai_categories, rules=rules,
                 date_format=date_format,
+                date_from=date_from, date_to=date_to,
             )
         except Exception:
             # A malformed CSV (bad encoding, unparseable date, missing column,

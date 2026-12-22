@@ -145,6 +145,10 @@ export function CSVImportDialog({
   // Filter state
   const [filters, setFilters] = useState<FilterRule[]>([]);
 
+  // Date range state (optional bounds on each row's parsed date; empty = open)
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
+
   // Execute result state
   const [executeResult, setExecuteResult] = useState<CSVExecuteResponse | null>(null);
 
@@ -181,6 +185,8 @@ export function CSVImportDialog({
     setDateFormat("auto");
     setAmountConfig({ mode: "signed", income_value: "", expense_value: "" });
     setFilters([]);
+    setDateFrom("");
+    setDateTo("");
     setExecuteResult(null);
     setError("");
     setIsLoading(false);
@@ -380,6 +386,8 @@ export function CSVImportDialog({
     formData.append("amount_config", JSON.stringify(amountConfig));
     formData.append("filters", JSON.stringify(filters));
     formData.append("date_format", dateFormat);
+    if (dateFrom) formData.append("date_from", dateFrom);
+    if (dateTo) formData.append("date_to", dateTo);
     return formData;
   }
 
@@ -903,6 +911,37 @@ export function CSVImportDialog({
           {/* Step 4: Filters */}
           {step === "filters" && parseResult && (
             <div className="space-y-4">
+              <div>
+                <Label>{t("import.filters.dateRange.title")}</Label>
+                <p className="text-sm text-muted-foreground">
+                  {t("import.filters.dateRange.hint")}
+                </p>
+                <div className="mt-2 flex gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs text-muted-foreground">
+                      {t("import.filters.dateRange.from")}
+                    </Label>
+                    <Input
+                      type="date"
+                      value={dateFrom}
+                      onChange={(e) => setDateFrom(e.target.value)}
+                      className="w-[160px]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs text-muted-foreground">
+                      {t("import.filters.dateRange.to")}
+                    </Label>
+                    <Input
+                      type="date"
+                      value={dateTo}
+                      onChange={(e) => setDateTo(e.target.value)}
+                      className="w-[160px]"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="flex justify-between items-center">
                 <div>
                   <Label>{t("import.filters.title")}</Label>
@@ -1162,6 +1201,18 @@ export function CSVImportDialog({
                             </dd>
                           </div>
                           <div className="flex justify-between">
+                            <dt className="text-muted-foreground">{t("import.review.dateRange")}</dt>
+                            <dd>
+                              {dateFrom && dateTo
+                                ? t("import.review.dateRangeBoth", { from: dateFrom, to: dateTo })
+                                : dateFrom
+                                ? t("import.review.dateRangeFrom", { date: dateFrom })
+                                : dateTo
+                                ? t("import.review.dateRangeTo", { date: dateTo })
+                                : t("common.none")}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between">
                             <dt className="text-muted-foreground">{t("import.review.aiCategorization")}</dt>
                             <dd>
                               {aiEnabled && suggestions.length > 0
@@ -1245,6 +1296,10 @@ export function CSVImportDialog({
                         <div className="flex justify-between text-yellow-600">
                           <dt>{t("import.review.skippedFiltered")}</dt>
                           <dd>{executeResult.stats.skipped_filtered}</dd>
+                        </div>
+                        <div className="flex justify-between text-yellow-600">
+                          <dt>{t("import.review.skippedDateRange")}</dt>
+                          <dd>{executeResult.stats.skipped_date_range}</dd>
                         </div>
                         <div className="flex justify-between text-yellow-600">
                           <dt>{t("import.review.skippedDuplicates")}</dt>

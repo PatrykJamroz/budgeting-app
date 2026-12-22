@@ -71,6 +71,12 @@
       "not_equals": "Not equals",
       "contains": "Contains",
       "not_contains": "Not contains"
+    },
+    "dateRange": {
+      "title": "Date range (optional)",
+      "hint": "Only import rows whose date falls in this range. Leave either side blank for an open end.",
+      "from": "From",
+      "to": "To"
     }
   },
   "categorize": {
@@ -101,6 +107,10 @@
     "filters": "Filters:",
     "filterCount_one": "{{count}} filter",
     "filterCount_other": "{{count}} filters",
+    "dateRange": "Date range:",
+    "dateRangeBoth": "{{from}} – {{to}}",
+    "dateRangeFrom": "From {{date}}",
+    "dateRangeTo": "Until {{date}}",
     "aiCategorization": "AI categorization:",
     "categorizedCount": "{{done}}/{{total}} categorized",
     "off": "Off",
@@ -115,6 +125,7 @@
     "results": "Results",
     "imported": "Imported:",
     "skippedFiltered": "Skipped (filtered):",
+    "skippedDateRange": "Skipped (outside date range):",
     "skippedDuplicates": "Skipped (duplicates):",
     "errors": "Errors:",
     "newCategories": "New categories created",

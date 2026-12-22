@@ -75,6 +75,12 @@
       "not_equals": "Nie równa się",
       "contains": "Zawiera",
       "not_contains": "Nie zawiera"
+    },
+    "dateRange": {
+      "title": "Zakres dat (opcjonalnie)",
+      "hint": "Importuj tylko wiersze, których data mieści się w tym zakresie. Zostaw dowolną stronę pustą, żeby nie ograniczać.",
+      "from": "Od",
+      "to": "Do"
     }
   },
   "categorize": {
@@ -107,6 +113,10 @@
     "filterCount_few": "{{count}} filtry",
     "filterCount_many": "{{count}} filtrów",
     "filterCount_other": "{{count}} filtra",
+    "dateRange": "Zakres dat:",
+    "dateRangeBoth": "{{from}} – {{to}}",
+    "dateRangeFrom": "Od {{date}}",
+    "dateRangeTo": "Do {{date}}",
     "aiCategorization": "Kategoryzacja AI:",
     "categorizedCount": "{{done}}/{{total}} z kategorią",
     "off": "Wyłączona",
@@ -121,6 +131,7 @@
     "results": "Wyniki",
     "imported": "Zaimportowano:",
     "skippedFiltered": "Pominięte (filtry):",
+    "skippedDateRange": "Pominięte (poza zakresem dat):",
     "skippedDuplicates": "Pominięte (duplikaty):",
     "errors": "Błędy:",
     "newCategories": "Utworzone kategorie",

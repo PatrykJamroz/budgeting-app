@@ -134,6 +134,7 @@ export interface CSVExecuteResponse {
         total_rows: number;
         imported: number;
         skipped_filtered: number;
+        skipped_date_range: number;
         skipped_duplicates: number;
         errors: number;
     };
