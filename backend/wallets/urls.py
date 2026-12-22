@@ -7,6 +7,7 @@ from .views import (
     UserTagList, UserTagDetail,
     TransactionDetail, TransactionCreate,
     CSVParseView, CSVExecuteView, CSVCategorizeView, CSVExportView,
+    WalletScanView,
     WalletMetrics,
     UserRecurringTransactionList,
     WalletRecurringTransactionList, WalletRecurringTransactionDetail,
@@ -54,6 +55,9 @@ urlpatterns = [
     path('import-rules/apply/', ApplyRuleView.as_view(), name='import-rule-apply'),
     path('import-rules/<uuid:pk>/', ImportCategoryRuleDetail.as_view(), name='import-rule-detail'),
     path('<uuid:wallet_id>/export/', CSVExportView.as_view(), name='csv-export'),
+
+    # Receipt / statement scan
+    path('<uuid:wallet_id>/scan/', WalletScanView.as_view(), name='wallet-scan'),
 
     # Recurring transaction routes
     path('recurring/', UserRecurringTransactionList.as_view(), name='user-recurring-list'),

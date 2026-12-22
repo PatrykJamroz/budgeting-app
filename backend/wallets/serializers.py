@@ -397,6 +397,58 @@ class CSVParseSerializer(serializers.Serializer):
         return value
 
 
+# Receipt / statement scan upload. Images are the formats Claude's vision API
+# accepts; PDFs go to Claude as a native document block. PDFs can be far larger
+# than a CSV (a multi-page statement), so they get a bigger size cap.
+SCAN_IMAGE_MEDIA_TYPES = {
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif",
+}
+SCAN_PDF_MEDIA_TYPE = "application/pdf"
+SCAN_MAX_IMAGE_SIZE = 10 * 1024 * 1024   # 10MB
+SCAN_MAX_PDF_SIZE = 25 * 1024 * 1024     # 25MB — statements can run many pages
+
+
+def scan_media_type(upload):
+    """Return the Claude media type for an upload, or None if unsupported.
+
+    Prefers the browser-sent content type, falls back to the file extension.
+    """
+    content_type = (getattr(upload, "content_type", "") or "").lower()
+    name = (upload.name or "").lower()
+    ext = name.rsplit(".", 1)[-1] if "." in name else ""
+    if content_type == SCAN_PDF_MEDIA_TYPE or ext == "pdf":
+        return SCAN_PDF_MEDIA_TYPE
+    if content_type in set(SCAN_IMAGE_MEDIA_TYPES.values()):
+        return content_type
+    return SCAN_IMAGE_MEDIA_TYPES.get(ext)
+
+
+class ReceiptScanSerializer(serializers.Serializer):
+    """Serializer for the scan file upload.
+
+    Validates that the uploaded file is an image Claude can read (JPEG, PNG,
+    WebP, GIF) or a PDF, and is within the per-type size cap.
+    """
+    file = serializers.FileField()
+
+    def validate_file(self, value):
+        media_type = scan_media_type(value)
+        if media_type is None:
+            raise serializers.ValidationError(
+                "File must be an image (JPEG, PNG, WebP, GIF) or a PDF."
+            )
+        max_size = SCAN_MAX_PDF_SIZE if media_type == SCAN_PDF_MEDIA_TYPE else SCAN_MAX_IMAGE_SIZE
+        if value.size > max_size:
+            raise serializers.ValidationError(
+                f"File size must not exceed {max_size // (1024 * 1024)}MB."
+            )
+        return value
+
+
 class FilterRuleSerializer(serializers.Serializer):
     """
     Serializer for a single filter rule used during CSV import.
