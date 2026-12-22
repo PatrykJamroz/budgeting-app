@@ -182,6 +182,10 @@ AI_MODELS = {
     # The money assistant chat (wallets/insights.py). Analysis and saving
     # advice need more judgment than a category lookup, so it uses Sonnet.
     "chat": env("AI_CHAT_MODEL", default="claude-sonnet-5-5"),
+    # Reading receipt photos, bank-app screenshots, and PDF statements
+    # (wallets scan endpoint). Starts on the cheap Haiku model — compare with
+    # Sonnet on real screenshots before changing the default.
+    "receipt_scan": env("AI_RECEIPT_SCAN_MODEL", default=AI_DEFAULT_MODEL),
 }
 
 # Effort per feature, where it differs from AI_EFFORT. Spending analysis and

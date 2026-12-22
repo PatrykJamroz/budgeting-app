@@ -15,10 +15,11 @@ from rest_framework.pagination import CursorPagination
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.authentication import JWTAuthentication
-from .models import Transaction, UserTransactionTag, Wallet, TransactionCategory, RecurringTransaction, RecurringTransactionExecution, BudgetRule, BudgetMonthOverride, UserProfile, SavingsGoal, ImportCategoryRule
+from .models import Transaction, UserTransactionTag, Wallet, TransactionCategory, RecurringTransaction, RecurringTransactionExecution, BudgetRule, BudgetMonthOverride, UserProfile, SavingsGoal, ImportCategoryRule, CURRENCY_CHOICES
 from .serializers import (
     TagSerializer, TransactionSerializer, WalletSerializer, CategorySerializer,
-    CSVParseSerializer, CSVExecuteSerializer,
+    CSVParseSerializer, CSVExecuteSerializer, ReceiptScanSerializer, scan_media_type,
+    SCAN_PDF_MEDIA_TYPE,
     UserDashboardSerializer, WalletDashboardSerializer,
     RecurringTransactionSerializer, RecurringTransactionExecutionSerializer,
     BudgetRuleSerializer, BudgetOverrideSerializer, BudgetSummarySerializer,
@@ -27,9 +28,10 @@ from .serializers import (
 )
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from .services import apply_rule, learning_context, GenericCSVImportService, DashboardService, get_rate, SavingsGoalService, suggest_keyword
-from .ai import QuotaExceededError, ai_service, categorize_signatures
+from .services import apply_rule, learning_context, GenericCSVImportService, DashboardService, get_rate, SavingsGoalService, suggest_keyword, match_text, keyword_pattern
+from .ai import QuotaExceededError, ai_service, categorize_signatures, _parse_json_map
 from . import insights
+import base64
 import json
 
 logger = logging.getLogger(__name__)
@@ -867,6 +869,230 @@ class CSVCategorizeView(APIView):
             "quota_exceeded": quota_exceeded,
             "ai_unavailable": ai_unavailable,
         })
+
+
+# --- Receipt / statement scan -------------------------------------------
+# Row and token caps for the scan endpoint. A PDF statement page can hold far
+# more transactions than one screenshot, so PDFs get a higher row cap and more
+# output tokens than images.
+_SCAN_IMAGE_ROW_CAP = 50
+_SCAN_PDF_ROW_CAP = 300
+_SCAN_IMAGE_MAX_TOKENS = 4000
+_SCAN_PDF_MAX_TOKENS = 16000
+
+_SCAN_CURRENCIES = {c[0] for c in CURRENCY_CHOICES}
+
+
+def _scan_system_prompt(category_names, row_cap):
+    """System prompt that pins the fixed JSON shape and the reading rules."""
+    today = timezone.now().strftime("%Y-%m-%d")
+    categories = ", ".join(category_names) if category_names else "(none)"
+    return (
+        "You read receipt photos, banking-app screenshots, and bank statement "
+        "pages and extract the transactions in them. "
+        f"Today's date is {today}.\n"
+        "Reply with ONLY a JSON object of this exact shape and nothing else:\n"
+        '{"rows": [{"date": "YYYY-MM-DD", "amount": "-12.34", "note": "short '
+        'description", "currency": "pln", "category": "", "confidence": "high"}]}\n'
+        "Rules:\n"
+        "- Dates are day-first (DD/MM/YYYY). \"Today\" and \"Yesterday\" resolve "
+        f"against today's date above. Always output each date as YYYY-MM-DD.\n"
+        "- Amounts may use a decimal comma; output them with a decimal point. "
+        "Expenses are negative, income is positive.\n"
+        "- note is a short description of the transaction (merchant or payee).\n"
+        "- currency is a three-letter lowercase code (usd, eur, gbp, pln).\n"
+        "- category must be ONE name chosen verbatim from this list, or an empty "
+        f'string "" if none clearly fit: {categories}\n'
+        '- confidence is "high" or "low"; use "low" when the image is unclear or '
+        "the amount or date is a guess.\n"
+        "- Ignore account balances, running totals, and account numbers — extract "
+        "only individual transactions.\n"
+        f"- Return at most {row_cap} rows. If there are no transactions, return "
+        '{"rows": []}.'
+    )
+
+
+def _scan_amount(value):
+    """Parse a model-supplied amount into a signed 2-decimal Decimal, or None."""
+    if value is None:
+        return None
+    text = str(value).strip().replace(" ", "")
+    if not text:
+        return None
+    # A lone comma is a decimal separator; with a dot present it is a thousands
+    # separator and is dropped.
+    if "," in text and "." not in text:
+        text = text.replace(",", ".")
+    else:
+        text = text.replace(",", "")
+    try:
+        amount = Decimal(text)
+    except (InvalidOperation, ValueError):
+        return None
+    if not amount.is_finite() or amount == 0:
+        return None
+    return amount.quantize(Decimal("0.01"))
+
+
+def _scan_date(value):
+    """Return an ISO date string if value is a valid YYYY-MM-DD date, else None."""
+    text = str(value or "").strip()
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").date().isoformat()
+    except (ValueError, TypeError):
+        return None
+
+
+def _scan_text_rules(user):
+    """The user's text ImportCategoryRules, longest keyword first (most specific wins).
+
+    Reuses the same whole-word matching the CSV import uses, so a merchant
+    taught once categorizes scanned rows the same way it categorizes imports.
+    """
+    rules = []
+    for r in ImportCategoryRule.objects.filter(
+        user=user, match_on=ImportCategoryRule.MATCH_TEXT
+    ).select_related("category"):
+        keyword = match_text(r.keyword)
+        if keyword:
+            rules.append((keyword, r.category, keyword_pattern(keyword)))
+    rules.sort(key=lambda rule: len(rule[0]), reverse=True)
+    return rules
+
+
+def _scan_match_rule(rules, note):
+    """Return the category of the most specific text rule found in note, or None."""
+    haystack = match_text(note)
+    for _keyword, category, pattern in rules:
+        if pattern.search(haystack):
+            return category
+    return None
+
+
+def _resolve_scan_rows(user, wallet, content, categories, row_cap):
+    """Turn the model's JSON reply into reviewed suggestion rows.
+
+    Category per row: (a) a learned text rule matching the note wins; (b) else
+    the model's category name if it matches one of the user's visible
+    categories (case-insensitive); (c) else uncategorized. No category is ever
+    created here. Each row is flagged for a currency other than the wallet's
+    and for the model's own low-confidence signal.
+    """
+    data = _parse_json_map(content)
+    raw_rows = data.get("rows") if isinstance(data, dict) else None
+    if not isinstance(raw_rows, list):
+        return []
+
+    by_name = {c.name.lower(): c for c in categories}
+    text_rules = _scan_text_rules(user)
+
+    rows = []
+    for raw in raw_rows[:row_cap]:
+        if not isinstance(raw, dict):
+            continue
+        amount = _scan_amount(raw.get("amount"))
+        if amount is None:
+            continue
+        note = str(raw.get("note") or "").strip()[:100]
+        currency = str(raw.get("currency") or "").strip().lower()
+        if currency not in _SCAN_CURRENCIES:
+            currency = wallet.currency
+        confidence = "low" if str(raw.get("confidence") or "").strip().lower() == "low" else "high"
+
+        category = _scan_match_rule(text_rules, note)
+        if category is None:
+            category = by_name.get(str(raw.get("category") or "").strip().lower())
+
+        rows.append({
+            "date": _scan_date(raw.get("date")),
+            "amount": str(amount),
+            "note": note,
+            "currency": currency,
+            "category_id": str(category.id) if category else None,
+            "category_name": category.name if category else None,
+            "confidence": confidence,
+            "flags": {
+                "currency_mismatch": currency != wallet.currency,
+                "low_confidence": confidence == "low",
+            },
+        })
+    return rows
+
+
+class WalletScanView(APIView):
+    """POST /api/wallets/{wallet_id}/scan/ — read a receipt, screenshot or PDF.
+
+    Accepts exactly one multipart file: an image (JPEG/PNG/WebP/GIF) or a PDF
+    bank statement. Claude reads it and returns a list of suggested transaction
+    rows for the user to confirm; one file can hold many transactions. Each row
+    has a date, signed amount (positive = income, negative = expense), note,
+    currency, a category suggestion and flags.
+
+    The file is base64-encoded in memory, sent to Claude as an image or document
+    block, and dropped — it is never written to the database or persisted,
+    because screenshots and statements show account numbers and balances. This
+    endpoint only reads: it creates no Transaction or ImportCategoryRule rows.
+    """
+    permission_classes = [IsAuthenticated]
+    authentication_classes = [JWTAuthentication]
+
+    def post(self, request, wallet_id):
+        wallet = get_object_or_404(Wallet, id=wallet_id, user=request.user)
+
+        serializer = ReceiptScanSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        upload = serializer.validated_data["file"]
+        media_type = scan_media_type(upload)
+        data = base64.standard_b64encode(upload.read()).decode("ascii")
+
+        if media_type == SCAN_PDF_MEDIA_TYPE:
+            source_block = {
+                "type": "document",
+                "source": {"type": "base64", "media_type": media_type, "data": data},
+            }
+            row_cap, max_tokens = _SCAN_PDF_ROW_CAP, _SCAN_PDF_MAX_TOKENS
+        else:
+            source_block = {
+                "type": "image",
+                "source": {"type": "base64", "media_type": media_type, "data": data},
+            }
+            row_cap, max_tokens = _SCAN_IMAGE_ROW_CAP, _SCAN_IMAGE_MAX_TOKENS
+
+        categories = list(
+            TransactionCategory.objects.filter(
+                user=request.user, is_archived=False, is_visible=True
+            )
+        )
+        messages = [
+            {"role": "system", "content": _scan_system_prompt([c.name for c in categories], row_cap)},
+            {
+                "role": "user",
+                "content": [
+                    source_block,
+                    {"type": "text", "text": "Extract the transactions in this file."},
+                ],
+            },
+        ]
+
+        # QuotaExceededError -> HTTP 429 via the global handler, same as chat.
+        # Any other provider failure (credentials, network, outage) -> 503.
+        try:
+            response, warning = ai_service.complete(
+                request.user, "receipt_scan", messages, max_tokens=max_tokens
+            )
+        except QuotaExceededError:
+            raise
+        except Exception:
+            logger.exception("AI receipt scan failed")
+            return Response(
+                {"detail": "The AI service is unavailable right now.", "code": "ai_unavailable"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        rows = _resolve_scan_rows(request.user, wallet, response.content, categories, row_cap)
+        return Response({"rows": rows, "usage_warning": warning})
 
 
 class CSVExportView(APIView):

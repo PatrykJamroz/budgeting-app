@@ -28,11 +28,17 @@ class QuotaExceededError(Exception):
 
 @runtime_checkable
 class LLMProvider(Protocol):
-    def complete(self, messages: list[dict], model: str, effort: str | None = None) -> LLMResponse: ...
+    def complete(
+        self, messages: list[dict], model: str, effort: str | None = None,
+        max_tokens: int | None = None,
+    ) -> LLMResponse: ...
 
 
 class OpenAIAdapter:
-    def complete(self, messages: list[dict], model: str, effort: str | None = None) -> LLMResponse:
+    def complete(
+        self, messages: list[dict], model: str, effort: str | None = None,
+        max_tokens: int | None = None,
+    ) -> LLMResponse:
         # effort is a Claude setting; OpenAI chat models ignore it.
         from openai import OpenAI
         client = OpenAI(api_key=settings.OPENAI_API_KEY)
@@ -41,7 +47,7 @@ class OpenAIAdapter:
         # `max_completion_tokens` (those models reject `max_tokens`).
         response = client.chat.completions.create(
             model=model,
-            max_tokens=1024,
+            max_tokens=max_tokens or 1024,
             messages=messages,
         )
         return LLMResponse(
@@ -66,14 +72,20 @@ class AnthropicAdapter:
     def __init__(self):
         self._client = None
 
-    def complete(self, messages: list[dict], model: str, effort: str | None = None) -> LLMResponse:
+    def complete(
+        self, messages: list[dict], model: str, effort: str | None = None,
+        max_tokens: int | None = None,
+    ) -> LLMResponse:
         import anthropic
 
         if self._client is None:
             self._client = anthropic.Anthropic()
 
         # The callers build OpenAI-style messages, where the system prompt is
-        # a message. The Messages API takes it as a separate parameter.
+        # a message. The Messages API takes it as a separate parameter. A
+        # non-system message's content may be a plain string or a list of
+        # content blocks (the receipt scan sends an image or PDF document
+        # block alongside its text prompt); either is passed through as-is.
         system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
         chat = [m for m in messages if m["role"] != "system"]
 
@@ -83,8 +95,8 @@ class AnthropicAdapter:
         params = dict(
             model=model,
             # Thinking counts toward max_tokens on current models, so leave
-            # room above the short JSON answer.
-            max_tokens=16000,
+            # room above the JSON answer.
+            max_tokens=max_tokens or 16000,
             output_config={"effort": effort or settings.AI_EFFORT},
             messages=chat,
             **kwargs,
@@ -202,6 +214,7 @@ class AIService:
         messages: list[dict],
         model: str | None = None,
         provider: str | None = None,
+        max_tokens: int | None = None,
     ) -> tuple[LLMResponse, dict | None]:
         provider = provider or settings.AI_DEFAULT_PROVIDER
         model = model or settings.AI_MODELS.get(feature, settings.AI_DEFAULT_MODEL)
@@ -213,11 +226,13 @@ class AIService:
             raise QuotaExceededError(f"Monthly token quota of {limit:,} exceeded.")
 
         llm = get_provider(provider)
+        kwargs = {}
         effort = getattr(settings, "AI_EFFORTS", {}).get(feature)
         if effort:
-            response = llm.complete(messages, model, effort=effort)
-        else:
-            response = llm.complete(messages, model)
+            kwargs["effort"] = effort
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+        response = llm.complete(messages, model, **kwargs)
 
         cost = self._compute_cost(provider, model, response.input_tokens, response.output_tokens)
 
