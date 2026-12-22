@@ -7,6 +7,7 @@ decimal commas, and pending "Blokada" rows with an empty operation date.
 """
 
 import io
+from datetime import date
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -140,3 +141,69 @@ class CSVImportExecuteTests(TestCase):
         )
         self.assertEqual(result["stats"]["imported"], 2)
         self.assertEqual(result["stats"]["skipped_filtered"], 1)
+
+
+class CSVImportDateRangeTests(TestCase):
+    """execute()'s date_from/date_to bounds, checked against the PARSED
+    date (per PKO_CSV's "Data waluty" column: 07-14, 07-13, 07-13)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="imp3", password="pass")
+        self.wallet = Wallet.objects.create(
+            name="Main", user=self.user, initial_value=0, currency="pln"
+        )
+
+    def _service(self, raw):
+        return GenericCSVImportService(self.user, self.wallet, io.BytesIO(raw))
+
+    def _execute(self, **kwargs):
+        return self._service(PKO_CSV).execute(
+            column_mapping={
+                "amount": "Kwota",
+                "date": "Data waluty",
+                "note": "Opis transakcji",
+            },
+            amount_config={"mode": "signed"},
+            **kwargs,
+        )
+
+    def test_date_from_only_skips_earlier_rows(self):
+        result = self._execute(date_from=date(2026, 7, 14))
+        self.assertTrue(result["success"])
+        self.assertEqual(result["stats"]["imported"], 1)
+        self.assertEqual(result["stats"]["skipped_date_range"], 2)
+        self.assertEqual(result["stats"]["errors"], 0)
+        self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_date_to_only_skips_later_rows(self):
+        result = self._execute(date_to=date(2026, 7, 13))
+        self.assertTrue(result["success"])
+        self.assertEqual(result["stats"]["imported"], 2)
+        self.assertEqual(result["stats"]["skipped_date_range"], 1)
+        self.assertEqual(result["stats"]["errors"], 0)
+        self.assertEqual(Transaction.objects.count(), 2)
+
+    def test_both_bounds_narrow_to_single_day(self):
+        result = self._execute(date_from=date(2026, 7, 13), date_to=date(2026, 7, 13))
+        self.assertTrue(result["success"])
+        self.assertEqual(result["stats"]["imported"], 2)
+        self.assertEqual(result["stats"]["skipped_date_range"], 1)
+        self.assertEqual(result["stats"]["errors"], 0)
+        by_note = {t.note: t.amount for t in Transaction.objects.all()}
+        self.assertEqual(str(by_note["www.zalando.pl"]), "-90.00")
+        self.assertNotIn("PRZELEW OD PAWEŁ JAMRÓZ", by_note)
+
+    def test_rows_outside_range_are_skipped_not_errored(self):
+        result = self._execute(date_from=date(2026, 7, 14), date_to=date(2026, 7, 14))
+        self.assertTrue(result["success"])
+        self.assertEqual(result["stats"]["errors"], 0)
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(result["stats"]["skipped_date_range"], 2)
+        self.assertEqual(result["stats"]["skipped_duplicates"], 0)
+
+    def test_no_bounds_behaves_as_before(self):
+        result = self._execute()
+        self.assertTrue(result["success"])
+        self.assertEqual(result["stats"]["imported"], 3)
+        self.assertEqual(result["stats"]["skipped_date_range"], 0)
+        self.assertEqual(result["stats"]["errors"], 0)

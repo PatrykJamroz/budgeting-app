@@ -594,6 +594,17 @@ class CSVExecuteSerializer(serializers.Serializer):
         help_text="Component order for ambiguous dates like 01/02/2024. "
                   "'auto' infers it from the whole date column.",
     )
+    date_from = serializers.DateField(
+        required=False,
+        allow_null=True,
+        help_text="Inclusive lower bound (YYYY-MM-DD) on each row's parsed date. "
+                   "Rows outside the range are skipped, not imported.",
+    )
+    date_to = serializers.DateField(
+        required=False,
+        allow_null=True,
+        help_text="Inclusive upper bound (YYYY-MM-DD) on each row's parsed date.",
+    )
 
     def validate_file(self, value):
         """Validate file is CSV and under 5MB."""
@@ -613,6 +624,15 @@ class CSVExecuteSerializer(serializers.Serializer):
         if 'date' not in value or not value['date']:
             raise serializers.ValidationError("'date' mapping is required.")
         return value
+
+    def validate(self, attrs):
+        date_from = attrs.get('date_from')
+        date_to = attrs.get('date_to')
+        if date_from and date_to and date_from > date_to:
+            raise serializers.ValidationError(
+                {'date_from': "Must be on or before date_to."}
+            )
+        return attrs
 
 
 # --- Dashboard serializers -----------------------------------------------

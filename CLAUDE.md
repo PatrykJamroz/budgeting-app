@@ -126,13 +126,15 @@ POST       /api/token/refresh/
 Two-step flow (plus an optional AI step):
 1. **Parse** (`/import/parse/`) — upload CSV, get columns + sample rows + unique values + date-format detection (`date_format`, `date_format_ambiguous`, and per-column `date_formats: {col: {format, ambiguous}}`)
 2. **Categorize** (`/import/categorize/`, optional) — AI suggests a category per **unique** row description for rows that lack a matching mapped category. Returns `{suggestions: [{key, signature, count, category_id, category_name}], usage_warning, quota_exceeded}`.
-3. **Execute** (`/import/execute/`) — supply column mapping + amount config + optional filters + optional `date_format`. Optionally include `ai_categories` ({normalized_signature: category_id}) to apply the reviewed AI suggestions.
+3. **Execute** (`/import/execute/`) — supply column mapping + amount config + optional filters + optional `date_format` + optional `date_from`/`date_to`. Optionally include `ai_categories` ({normalized_signature: category_id}) to apply the reviewed AI suggestions.
 
 Business logic lives in `backend/wallets/services.py` (`GenericCSVImportService`).
 
 **Duplicate detection:** same wallet + date + amount + note, compared against a **snapshot taken before the import loop**. Rows created by the current import are not in the snapshot, so a file legitimately containing N identical rows imports all N; re-running the same file still skips everything. Rows with no mapped note are stored (and deduped) as `"Imported transaction"`.
 
 **Date formats:** execute accepts `date_format` = `auto` (default) | `DMY` | `MDY` | `YMD`. `auto` pre-scans the entire mapped date column: any value with a day-position >12 settles the order for the whole file, a 4-digit leading component means year-first, and a file that proves nothing (or contradicts itself) falls back to `DMY` (EU user). Parsing is then **strict** to the resolved order — a day-first file never silently re-reads a row as month-first. The only always-accepted exception is an unambiguous 4-digit year-first date (`2024-01-15`), since a leading 4-digit year cannot be a day or month. Two-digit years (`15.01.24`) follow the resolved order. Rows fitting neither raise a normal per-row import error. A timestamp with an explicit offset (`2025-04-30T22:22:12+00:00`, the old app's export) is converted to `LOCAL_TIME_ZONE` (setting, default `Europe/Warsaw`) before its day is taken, so an entry made just after midnight keeps its local day. Amounts are rounded to 2 decimals when read, so exports with 8 decimals still dedup on a re-run.
+
+**Date range:** execute accepts optional `date_from` / `date_to` (ISO date strings, inclusive, either or both). The bound is checked against each row's PARSED date (after `date_format` resolution), not the raw CSV string, so it works the same regardless of the file's date order. Rows outside the range are skipped — not an error, not counted as a duplicate — and counted in `stats.skipped_date_range`. This is separate from the `filters` list (which matches raw unparsed column values).
 
 **Category matching on import** is case-insensitive (`name__iexact`), so a CSV saying "groceries" reuses the existing "Groceries" instead of creating a near-duplicate.
 
